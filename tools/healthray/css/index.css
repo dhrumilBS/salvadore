@@ -1,0 +1,126 @@
+/* Page-specific tweaks for the File Browser (healthray-sql/index.html).
+   Shared layout/theme (header, hero, container, section, panel, btn, search)
+   comes from /assets/site.css. Only the browser-specific bits live here. */
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.site-select {
+	height: 40px;
+	padding: 0 14px;
+	font: 600 14px var(--font);
+	color: var(--text);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+
+.breadcrumbs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 14px 0;
+}
+
+.breadcrumbs button {
+	border: none;
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	padding: 8px 14px;
+	font: 600 13px var(--font);
+	cursor: pointer;
+	box-shadow: var(--shadow);
+}
+
+.breadcrumbs button:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.browser {
+	overflow: hidden;
+}
+
+.browser-head {
+	padding: 16px 20px;
+	background: var(--surface-2);
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	border-bottom: 1px solid var(--border);
+	font-weight: 600;
+	color: var(--muted);
+}
+
+#list {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+#list>* {
+	width: 25%;
+}
+
+.item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 16px 20px;
+	border-bottom: 1px solid var(--border);
+	color: var(--text);
+}
+
+.item:hover {
+	background: var(--surface-2);
+}
+
+.icon {
+	font-size: 22px;
+}
+
+.name {
+	font-weight: 600;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.action {
+	color: var(--accent);
+	font-weight: 700;
+}
+
+.message {
+	padding: 30px;
+	text-align: center;
+	color: var(--muted);
+}
+
+@media (max-width: 700px) {
+	.controls {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	#list>* {
+		width: 50%;
+	}
+
+	.item {
+		flex-direction: row;
+	}
+}
+
+@media (max-width: 480px) {
+	#list>* {
+		width: 100%;
+	}
+}

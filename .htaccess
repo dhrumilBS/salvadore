@@ -1,0 +1,34 @@
+# /salvadore - security baseline and old-URL redirects (applies to all subfolders).
+# This server is reachable from the internet, and most of these tools have no login.
+
+# Secrets and local data are read from disk by PHP - never serve them to anyone.
+<FilesMatch "(^\.env.*|service-account.*\.json|access-history\.json|\.sql|composer\.(json|lock)|package(-lock)?\.json)$">
+    Require all denied
+</FilesMatch>
+
+# Endpoints that list files on disk or fetch any URL and save it to disk
+# (File Browser, Image Downloader): this PC and the office LAN only.
+<FilesMatch "^(list_files|download)\.php$">
+    Require ip 127.0.0.1 ::1 192.168.0.0/16
+</FilesMatch>
+
+# No directory listings.
+Options -Indexes
+
+# ── Old URLs (before the October 2026 restructure) -> new locations ──
+# 308 = permanent and keeps the request method, so POSTs from external pages
+# (e.g. lead tracking) still arrive. Remove a line once nothing uses that URL.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /salvadore/
+
+    RewriteRule ^healthray-sql/post-content(/.*)?$  tools/healthray/master-dashboard/#fixer [R=308,NE,L]
+    RewriteRule ^healthray-sql(/.*)?$        tools/healthray$1             [R=308,L]
+    RewriteRule ^botphonic-sql(/.*)?$        tools/botphonic$1             [R=308,L]
+    RewriteRule ^bigscal-section(/.*)?$      tools/bigscal$1               [R=308,L]
+    RewriteRule ^html-css-js(/.*)?$          tools/browser-snippets$1      [R=308,L]
+    RewriteRule ^timestamp(/.*)?$            tools/timestamp$1             [R=308,L]
+    RewriteRule ^phonr(/.*)?$                tools/phone-validator$1       [R=308,L]
+    RewriteRule ^img(/.*)?$                  tools/image-downloader$1      [R=308,L]
+    RewriteRule ^company(/.*)?$              assets/brand$1                [R=308,L]
+</IfModule>
