@@ -31,6 +31,7 @@ const contentState = {
     mod_from: '',
     mod_to: '',
     search: '',
+    seo: '',      // SEO gap filter: missing_title | missing_desc | missing_kw | dup_title
     sort: 'post_date',
     dir: 'DESC',
     page: 1,
@@ -472,12 +473,16 @@ function renderContentTypeTabs() {
     const status = contentState.status;
     const visible = contentPostTypes.filter(t => typeCountFor(t, status) > 0);
     let changed = false;
-    if (visible.length && !visible.some(t => t.type === contentState.post_type)) {
+    if (visible.length && contentState.post_type !== 'any' && !visible.some(t => t.type === contentState.post_type)) {
         contentState.post_type = (visible.find(t => t.type === 'post') || visible[0]).type;
         changed = true;
     }
+    const allCount = visible.reduce((sum, t) => sum + typeCountFor(t, status), 0);
+    const allTab = visible.length > 1
+        ? `<button type="button" class="tab${contentState.post_type === 'any' ? ' active' : ''}" data-type="any" title="Every post type">All <span class="tab-count">${fmtNum(allCount)}</span></button>`
+        : '';
     document.getElementById('fPostTypeTabs').innerHTML = visible.length
-        ? visible.map(t => {
+        ? allTab + visible.map(t => {
             const n = typeCountFor(t, status);
             return `<button type="button" class="tab${t.type === contentState.post_type ? ' active' : ''}" data-type="${escapeHtml(t.type)}" title="${escapeHtml(t.type)} · ${fmtNum(n)} in this status · ${fmtNum(t.count)} in total">` +
                 `${escapeHtml(typeLabel(t.type))} <span class="tab-count">${fmtNum(n)}</span></button>`;
@@ -486,10 +491,19 @@ function renderContentTypeTabs() {
     return changed;
 }
 
+let contentStatuses = {};
+
 function populateContentStatuses(statuses) {
-    const sel = document.getElementById('fStatus');
-    sel.innerHTML = Object.entries(statuses).map(([k, label]) =>
-        `<option value="${escapeHtml(k)}"${k === contentState.status ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+    contentStatuses = statuses;
+    renderContentStatusCounts();
+}
+
+/** Status options with how many posts of the selected type ("All" = every type) each holds: "Draft (12)". */
+function renderContentStatusCounts() {
+    const types = contentState.post_type === 'any' ? contentPostTypes : contentPostTypes.filter(t => t.type === contentState.post_type);
+    const count = k => types.reduce((sum, t) => sum + typeCountFor(t, k), 0);
+    document.getElementById('fStatus').innerHTML = Object.entries(contentStatuses).map(([k, label]) =>
+        `<option value="${escapeHtml(k)}"${k === contentState.status ? ' selected' : ''}>${escapeHtml(label)}${contentPostTypes.length ? ` (${fmtNum(count(k))})` : ''}</option>`).join('');
 }
 
 function bindContentTab() {
@@ -520,11 +534,11 @@ function bindContentTab() {
         loadContent();
     }, 350));
 
-    [['fStatus', 'status'], ['fSort', 'sort']].forEach(([id, key]) => {
+    [['fStatus', 'status'], ['fSort', 'sort'], ['fSeo', 'seo']].forEach(([id, key]) => {
         document.getElementById(id).addEventListener('change', e => {
             contentState[key] = e.target.value;
             contentState.page = 1;
-            if (key === 'status') renderContentTypeTabs(); // the type tabs follow the status
+            if (key === 'status' && renderContentTypeTabs()) renderContentStatusCounts(); // the type tabs follow the status; the type may have changed
             loadContent();
         });
     });
@@ -536,6 +550,7 @@ function bindContentTab() {
         tab.classList.add('active');
         contentState.post_type = tab.dataset.type;
         contentState.page = 1;
+        renderContentStatusCounts();
         loadContent();
     });
 
@@ -578,10 +593,11 @@ function bindContentTab() {
     document.getElementById('clearFiltersBtn').addEventListener('click', () => {
         Object.assign(contentState, {
             post_type: defaultContentPostType(), status: 'publish',
-            date_from: '', date_to: '', mod_from: '', mod_to: '', search: '', page: 1,
+            date_from: '', date_to: '', mod_from: '', mod_to: '', search: '', seo: '', page: 1,
         });
+        document.getElementById('fSeo').value = '';
         renderContentTypeTabs();
-        document.getElementById('fStatus').value = 'publish';
+        renderContentStatusCounts(); // back on "publish", counted for the default type
         ['fDateFrom', 'fDateTo', 'fModFrom', 'fModTo', 'fSearch'].forEach(id => { document.getElementById(id).value = ''; });
         loadContent();
     });
