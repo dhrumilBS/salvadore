@@ -4,39 +4,71 @@
  * another tab displays (a post's status/slug, a link inside post content, a
  * new 410 redirect), that other tab is marked stale and reloads the next time
  * it's shown - or right away if it's the one on screen. The active tab lives
- * in the URL hash (#content, #links, #fixer, #redirects, #bulk, #menu, #replace,
- * #keywords) so each one is bookmarkable; Link Fixer adds its own filters after a
+ * in the URL hash (#content, #fixer, #redirects, #menu, #replace,
+ * #keywords, #canonical) so each one is bookmarkable; Link Fixer adds its own filters after a
  * "?" (#fixer?page=2) and Find & Replace accepts #replace?find=...&replace=... */
 
 const VIEWS = {
     overview:  { el: 'overviewView',  load: loadOverview, search: null,         key: e => ovHandleKey(e) },
     content:   { el: 'contentView',   load: loadContent,  search: 'fSearch' },
-    links:     { el: 'linksView',     load: loadLinks,    search: 'lSearch' },
     fixer:     { el: 'fixerView',     load: loadFixer,    search: 'fx-search' },
     redirects: { el: 'redirectsView', load: loadRedirects, search: 'rSearch',    key: e => rHandleKey(e) },
-    bulk:      { el: 'bulkView',      load: null,         search: 'bulkUrlsInput' }, // only searches on demand
     menu:      { el: 'menuView',      load: loadMenu,     search: 'mo-search',  key: e => moHandleKey(e) },
     replace:   { el: 'replaceView',   load: loadReplace,  search: 'fr-find',    key: e => frHandleKey(e) },
     keywords:  { el: 'keywordsView',  load: loadKeywords, search: 'kw-search',  key: e => kwHandleKey(e) },
+    canonical: { el: 'canonicalView', load: loadCanonicals, search: 'cn-search', key: e => cnHandleKey(e) },
 };
 
 let activeView = 'overview';
-const viewNeedsLoad = { overview: true, content: true, links: true, fixer: true, redirects: true, bulk: false, menu: true, replace: true, keywords: true };
+const viewNeedsLoad = { overview: true, content: true, fixer: true, redirects: true, menu: true, replace: true, keywords: true, canonical: true };
 
-/** "#fixer?page=2" -> ['fixer', 'page=2'] */
+/* Retired tabs whose old bookmarks still work: Links & UTM was merged into Links (Link Fixer),
+ * Bulk URL Update into Content (#bulk also opens its panel). */
+const VIEW_ALIASES = { links: 'fixer', bulk: 'content' };
+
+/** "#fixer?page=2" -> ['fixer', 'page=2'] (old names mapped through VIEW_ALIASES) */
 function parseHash() {
     const [view, query = ''] = location.hash.slice(1).split('?');
-    return [view, query];
+    return [VIEW_ALIASES[view] || view, query];
 }
 
-function showView(view, { skipLoad = false } = {}) {
-    if (!VIEWS[view]) view = 'overview';
-    activeView = view;
-    document.querySelectorAll('#viewTabs .view-tab').forEach(b => {
-        const on = b.dataset.view === view;
+/* Two-level nav: each view tab carries data-group; the group row shows the
+ * section, the tab row only that section's tabs. A group click reopens the
+ * tab last used in it (per browser, md.nav.last). */
+const groupOfView = view => document.querySelector(`#viewTabs .view-tab[data-view="${view}"]`)?.dataset.group || 'dashboard';
+let lastViewByGroup = {};
+lastViewByGroup = mdStore.get('nav.last', {}) || {};
+
+function syncNav(view) {
+    const group = groupOfView(view);
+    document.querySelectorAll('#navGroups .nav-group').forEach(b => {
+        const on = b.dataset.group === group;
         b.classList.toggle('active', on);
         b.setAttribute('aria-selected', String(on));
     });
+    let shown = 0;
+    document.querySelectorAll('#viewTabs .view-tab').forEach(b => {
+        const on = b.dataset.view === view;
+        b.hidden = b.dataset.group !== group;
+        if (!b.hidden) shown++;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+    });
+    document.getElementById('viewTabs').classList.toggle('is-single', shown < 2);
+    lastViewByGroup[group] = view;
+    mdStore.set('nav.last', lastViewByGroup);
+}
+
+function showGroup(group) {
+    const tabs = [...document.querySelectorAll(`#viewTabs .view-tab[data-group="${group}"]`)].map(b => b.dataset.view);
+    if (tabs.length) showView(tabs.includes(lastViewByGroup[group]) ? lastViewByGroup[group] : tabs[0]);
+}
+
+function showView(view, { skipLoad = false } = {}) {
+    view = VIEW_ALIASES[view] || view;
+    if (!VIEWS[view]) view = 'overview';
+    activeView = view;
+    syncNav(view);
     Object.entries(VIEWS).forEach(([key, v]) => {
         document.getElementById(v.el).style.display = key === view ? '' : 'none';
     });
@@ -60,17 +92,22 @@ function markStale(views) {
 /** A post's status/slug/title/order changed (Content save, Bulk status apply, Menu Order save).
  * The tab that made the change keeps its own rows in sync, so it is never reloaded here. */
 function onPostsChanged() {
-    markStale(['overview', 'content', 'links', 'redirects', 'fixer', 'menu', 'keywords'].filter(v => v !== activeView));
+    markStale(['overview', 'content', 'redirects', 'fixer', 'menu', 'keywords', 'canonical'].filter(v => v !== activeView));
 }
 
 /** Post content / meta changed (Link Fixer write or undo, Find & Replace apply or undo). */
 function onLinksChanged() {
-    markStale(['overview', 'links', 'content', 'fixer', 'menu', 'keywords'].filter(v => v !== activeView));
+    markStale(['overview', 'content', 'fixer', 'menu', 'keywords', 'canonical'].filter(v => v !== activeView));
 }
 
 /** A Yoast redirect rule was added/edited/deleted (Redirects tab, trash -> 410 prompts, History undo). */
 function onRedirectsChanged() {
-    markStale(['redirects', 'overview'].filter(v => v !== activeView));
+    markStale(['redirects', 'overview', 'canonical'].filter(v => v !== activeView));
+}
+
+/** A canonical was removed/replaced (Canonicals tab, the "retired URL" prompt). The visible tab reloads too. */
+function onCanonicalsChanged() {
+    markStale(['canonical', 'overview']);
 }
 
 /* ══════════════════════════ Keyboard ══════════════════════════
@@ -90,6 +127,8 @@ function tabKey(e) {
 }
 
 function onGlobalKey(e) {
+    // Ctrl/Cmd+K palette + post drawer (js/finder.js) - takes every key while open, prevents its own.
+    if (finderHandleKey(e)) return;
     // Menu Order's Ctrl+S must work while typing and inside its own review dialog
     if (activeView === 'menu' && tabKey(e)) { e.preventDefault(); return; }
     if (isConfirmOpen()) {
@@ -103,7 +142,7 @@ function onGlobalKey(e) {
         if (activeView !== 'menu' && tabKey(e)) e.preventDefault();
         return;
     }
-    if (isHelpOpen() || isHistoryOpen() || document.querySelector('.modal-backdrop.open, .fx-modal-overlay.open, #fr-drawer.fr-open')) return;
+    if (isHelpOpen() || isHistoryOpen() || document.querySelector('.modal-backdrop.open, .fx-modal-overlay.open')) return;
 
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (typing || e.ctrlKey || e.metaKey || e.altKey) {
@@ -121,12 +160,13 @@ function onGlobalKey(e) {
     const k = e.key.toLowerCase();
     if (Date.now() - gPending < 1200) {
         gPending = 0;
-        const target = { o: 'overview', c: 'content', l: 'links', f: 'fixer', r: 'redirects', b: 'bulk', m: 'menu', s: 'replace', k: 'keywords' }[k];
+        if (k === 'b') { e.preventDefault(); openBulkSection(); return; }
+        const target = { o: 'overview', c: 'content', l: 'fixer', f: 'fixer', r: 'redirects', m: 'menu', s: 'replace', k: 'keywords', n: 'canonical' }[k];
         if (target) { e.preventDefault(); showView(target); }
         return;
     }
     if (k === 'g') { gPending = Date.now(); return; }
-    if (k === 'h') { e.preventDefault(); openHistory(); return; }
+    if (k === 'h') { e.preventDefault(); openHistory({ source: '' }); return; }
     if (activeView === 'fixer' && fxHandleKey(e)) { e.preventDefault(); return; }
     if (activeView !== 'menu' && tabKey(e)) e.preventDefault();
 }
@@ -138,15 +178,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     bindCopyButtons();
     bindConfirmDialog();
     bindHistory();
+    bindFinder();
 
     bindContentTab();
-    bindLinksTab();
     bindFixerTab();
     bindRedirectsTab();
     bindBulkTab();
     bindMenuTab();
     bindReplaceTab();
     bindKeywordsTab();
+    bindCanonicalTab();
     bindOverviewTab();
     bindSavedViews();
 
@@ -159,10 +200,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         const btn = e.target.closest('.view-tab');
         if (btn) showView(btn.dataset.view);
     });
+    document.getElementById('navGroups').addEventListener('click', e => {
+        const btn = e.target.closest('.nav-group');
+        if (btn) showGroup(btn.dataset.group);
+    });
     window.addEventListener('hashchange', () => {
         const [view, query] = parseHash();
         if (view === 'fixer' && query) fxReadHash(query);
         if (view === 'replace' && query) frReadHash(query);
+        if (location.hash.startsWith('#bulk')) { openBulkSection(); return; }
         showView(view);
     });
     document.addEventListener('keydown', onGlobalKey);
@@ -176,7 +222,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const opts = await loadFilterOptions();
     populateContentPostTypes(opts.post_types);
     populateContentStatuses(opts.statuses);
-    populateLinksFilters(opts.post_types, opts.statuses);
     populateFixerPostTypes(opts.post_types);
     populateFixerStatuses(opts.statuses);
 
@@ -184,4 +229,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (view === 'fixer') fxReadHash(query);
     if (view === 'replace' && query) frReadHash(query);
     showView(view || 'overview');
+    if (location.hash.startsWith('#bulk')) openBulkSection();
 });

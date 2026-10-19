@@ -17,6 +17,9 @@ const ALL_COLUMNS = [
     { key: 'meta_title', label: 'Meta Title' },
     { key: 'meta_description', label: 'Meta Description' },
     { key: 'publish_date', label: 'Publish Date' },
+    // Yoast "Advanced" (sidebar of the WP editor): noindex / nofollow for this post.
+    { key: 'robots_index', label: 'Show in Search' },
+    { key: 'robots_follow', label: 'Follow Links' },
     // Live HTTP check (301/404/410/...) - hidden by default and never exported:
     // a bulk export can match thousands of rows, and checking every URL live
     // during export would make that impractically slow.
@@ -46,7 +49,35 @@ const FIELD_LABELS = {
     publish_date: 'Publish Date',
     meta_title: 'Meta Title',
     meta_description: 'Meta Description',
+    robots_index: 'Show in search results',
+    robots_follow: 'Follow links',
 };
+
+/** Yoast's wording for the two robots fields; '' = the post type's default (Yoast "Settings > Content types"). */
+function robotsOptions(r, field) {
+    return field === 'robots_index'
+        ? [['', `Default (${r.robots_index_default ? 'Yes' : 'No'})`], ['index', 'Yes'], ['noindex', 'No']]
+        : [['follow', 'Yes'], ['nofollow', 'No']];
+}
+
+function robotsLabel(r, field, value) {
+    const opt = robotsOptions(r, field).find(([v]) => v === value);
+    return opt ? opt[1] : String(value);
+}
+
+/** True when this value keeps the post out of search / stops links being followed - shown in red. */
+function robotsIsNo(r, field, value) {
+    return field === 'robots_index' ? value === 'noindex' || (value === '' && !r.robots_index_default) : value === 'nofollow';
+}
+
+function robotsSelect(r, field) {
+    const title = field === 'robots_index'
+        ? 'Allow search engines to show this content in search results? (Yoast > Advanced, noindex)'
+        : 'Should search engines follow links on this content? (Yoast > Advanced, nofollow)';
+    return `<select class="cell-input robots-select${robotsIsNo(r, field, r[field]) ? ' robots-no' : ''}" data-id="${r.id}" data-field="${field}" title="${title}">` +
+        robotsOptions(r, field).map(([v, label]) => `<option value="${v}"${v === r[field] ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('') +
+        '</select>';
+}
 
 const STATUS_OPTIONS = ['publish', 'draft', 'pending', 'private', 'future', 'trash'];
 const WIDE_URL_COLUMNS = ['permalink'];
@@ -62,6 +93,7 @@ let contentDirty = {};
 // prompt for a post whose row has since been paged off screen.
 let contentDirtyMeta = {};
 const nextContentSignal = latestOnly();
+let contentPager = null; // mdPager, created in bindContentTab()
 let contentPostTypes = []; // [{type, count}] for the current site
 
 function hasUnsavedContentEdits() {
@@ -70,16 +102,21 @@ function hasUnsavedContentEdits() {
 
 /* ---------- column picker ---------- */
 function loadVisibleColumns() {
-    try {
-        const stored = JSON.parse(localStorage.getItem('md_columns') || 'null');
-        const valid = Array.isArray(stored) ? stored.filter(k => ALL_COLUMNS.some(c => c.key === k)) : [];
-        if (valid.length) return valid;
-    } catch (e) { /* ignore malformed/blocked storage */ }
+    const stored = mdStore.get('content.columns', null, { legacy: 'md_columns' });
+    const valid = Array.isArray(stored) ? stored.filter(k => ALL_COLUMNS.some(c => c.key === k)) : [];
+    // A column added after the list was saved starts visible (once) instead of hiding behind Columns.
+    const seen = mdStore.get('content.columnsSeen', null);
+    const known = Array.isArray(seen) ? seen : (valid.length ? ALL_COLUMNS.filter(c => !c.key.startsWith('robots_')).map(c => c.key) : []);
+    ALL_COLUMNS.forEach(c => {
+        if (valid.length && !known.includes(c.key) && c.defaultVisible !== false && !valid.includes(c.key)) valid.push(c.key);
+    });
+    mdStore.set('content.columnsSeen', ALL_COLUMNS.map(c => c.key));
+    if (valid.length) return valid;
     return ALL_COLUMNS.filter(c => c.defaultVisible !== false).map(c => c.key);
 }
 
 function saveVisibleColumns() {
-    try { localStorage.setItem('md_columns', JSON.stringify(visibleColumns)); } catch (e) { /* storage blocked */ }
+    mdStore.set('content.columns', visibleColumns);
 }
 
 function activeColumns() {
@@ -182,6 +219,9 @@ function renderCell(r, key) {
             return `<td class="col-meta_description">${editableText(r, 'meta_description')}</td>`;
         case 'publish_date':
             return `<td class="col-publish_date"><input type="datetime-local" class="cell-input mono" data-id="${r.id}" data-field="publish_date" value="${toDatetimeLocal(r.publish_date)}"></td>`;
+        case 'robots_index':
+        case 'robots_follow':
+            return `<td class="col-${key}">${robotsSelect(r, key)}</td>`;
         case 'link_status':
             return `<td class="col-link_status">${LinkStatus.cell(r.permalink)}</td>`;
         default:
@@ -193,7 +233,7 @@ function renderContentTable() {
     const cols = activeColumns();
     const tbody = document.getElementById('tableBody');
     if (!contentRows.length) {
-        tbody.innerHTML = `<tr><td colspan="${cols.length + 1}" class="state-msg">No posts match the current filters/search.</td></tr>`;
+        tbody.innerHTML = tableStateRow(cols.length + 1, 'No posts match the current filters/search.');
         applyDirtyOverlay();
         return;
     }
@@ -205,8 +245,7 @@ function renderContentTable() {
 }
 
 function showContentState(msg, isError) {
-    document.getElementById('tableBody').innerHTML =
-        `<tr><td colspan="${activeColumns().length + 1}" class="state-msg${isError ? ' error' : ''}">${msg}</td></tr>`;
+    document.getElementById('tableBody').innerHTML = tableStateRow(activeColumns().length + 1, msg, isError ? 'error' : '', { html: true });
 }
 
 function loadContent() {
@@ -226,16 +265,8 @@ function loadContent() {
             contentRows = json.data;
             contentState.page = json.page;
             renderContentTable();
-            document.getElementById('stTotal').textContent = json.total;
-            document.getElementById('stTotal2').textContent = json.total;
-            document.getElementById('stPage').textContent = json.page;
-            document.getElementById('stPage2').textContent = `${json.page} of ${json.total_pages}`;
-            document.getElementById('stPages').textContent = json.total_pages;
-            document.getElementById('stShowing').textContent = contentRows.length;
-            document.getElementById('pgFirst').disabled = json.page <= 1;
-            document.getElementById('pgPrev').disabled = json.page <= 1;
-            document.getElementById('pgNext').disabled = json.page >= json.total_pages;
-            document.getElementById('pgLast').disabled = json.page >= json.total_pages;
+            document.getElementById('stTotal').textContent = fmtNum(json.total);
+            contentPager.render({ page: json.page, total: json.total });
         })
         .catch(err => {
             if (isAbort(err)) return;
@@ -311,12 +342,18 @@ function updateSaveBar() {
 /** Confirm-dialog rows for one post's staged edits: field, current value -> new value. */
 function describeChanges(id, fields) {
     const row = contentRows.find(r => String(r.id) === String(id));
-    return Object.entries(fields).map(([field, value]) => ({
-        post: `#${id} · ${FIELD_LABELS[field] || field}`,
-        from: row ? String(row[field] ?? '') : undefined,
-        to: String(value),
-        toLabel: '(empty)',
-    }));
+    return Object.entries(fields).map(([field, value]) => {
+        if (field.startsWith('robots_')) {
+            const r = row || { robots_index_default: true };
+            return { post: `#${id} · ${FIELD_LABELS[field]}`, from: row ? robotsLabel(r, field, row[field]) : undefined, to: robotsLabel(r, field, value) };
+        }
+        return {
+            post: `#${id} · ${FIELD_LABELS[field] || field}`,
+            from: row ? String(row[field] ?? '') : undefined,
+            to: String(value),
+            toLabel: '(empty)',
+        };
+    });
 }
 
 async function saveRow(id) {
@@ -513,6 +550,10 @@ function bindContentTab() {
         if (!input) return;
         // titles / meta fields are single-line in WordPress - a pasted line break becomes a space
         if (input.tagName === 'TEXTAREA') input.value = input.value.replace(/\s*[\r\n]+\s*/g, ' ');
+        if (input.classList.contains('robots-select')) {
+            const row = contentRows.find(r => String(r.id) === input.dataset.id);
+            if (row) input.classList.toggle('robots-no', robotsIsNo(row, input.dataset.field, input.value));
+        }
         markDirty(input);
     });
     tbody.addEventListener('keydown', e => {
@@ -563,11 +604,12 @@ function bindContentTab() {
             });
         });
 
-    document.getElementById('fPerPage').addEventListener('change', e => {
-        contentState.per_page = parseInt(e.target.value, 10);
-        contentState.page = 1;
-        loadContent();
+    contentPager = mdPager('contentPager', {
+        sizes: [20, 50, 100, 200, 500, 1000], perPage: contentState.per_page, noun: 'post', storeKey: 'content.perPage',
+        onPage: goToContentPage,
+        onPerPage: n => { contentState.per_page = n; goToContentPage(1); },
     });
+    contentState.per_page = contentPager.perPage;
 
     document.getElementById('fDir').addEventListener('click', () => {
         contentState.dir = contentState.dir === 'DESC' ? 'ASC' : 'DESC';
@@ -602,10 +644,6 @@ function bindContentTab() {
         loadContent();
     });
 
-    document.getElementById('pgFirst').addEventListener('click', () => goToContentPage(1));
-    document.getElementById('pgPrev').addEventListener('click', () => goToContentPage(Math.max(1, contentState.page - 1)));
-    document.getElementById('pgNext').addEventListener('click', () => goToContentPage(contentState.page + 1));
-    document.getElementById('pgLast').addEventListener('click', () => goToContentPage(parseInt(document.getElementById('stPages').textContent, 10)));
 
     // Unsaved-edit prompt on leaving the page: common.js (unsavedTabs) covers every tab.
 

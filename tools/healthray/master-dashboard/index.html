@@ -10,11 +10,14 @@
     <!-- Apply the saved theme before first paint, so a light-theme user never sees a dark flash -->
     <script>try { var t = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="css/links.css">
     <link rel="stylesheet" href="css/menu-order.css">
     <link rel="stylesheet" href="css/replace.css">
     <link rel="stylesheet" href="css/keywords.css">
     <link rel="stylesheet" href="css/history.css">
     <link rel="stylesheet" href="css/overview.css">
+    <link rel="stylesheet" href="css/canonical.css">
+    <link rel="stylesheet" href="css/finder.css">
 </head>
 
 <body>
@@ -36,19 +39,33 @@
             </div>
         </div>
 
-        <div class="tab-group view-tab-group" id="viewTabs" role="tablist">
-            <button type="button" class="tab view-tab active" data-view="overview" role="tab" title="Overview — what needs fixing on this site (g o)">Overview</button>
-            <button type="button" class="tab view-tab" data-view="content" role="tab" title="Content (g c)">Content</button>
-            <button type="button" class="tab view-tab" data-view="links" role="tab" title="Links &amp; UTM (g l)">Links &amp; UTM</button>
-            <button type="button" class="tab view-tab" data-view="fixer" role="tab" title="Link Fixer — edit, fix and unlink links in post content (g f)">Link Fixer</button>
-            <button type="button" class="tab view-tab" data-view="redirects" role="tab" title="Redirects (g r)">Redirects</button>
-            <button type="button" class="tab view-tab" data-view="bulk" role="tab" title="Bulk URL Update (g b)">Bulk URL Update</button>
-            <button type="button" class="tab view-tab" data-view="menu" role="tab" title="Menu Order — reorder and edit title, slug, date (g m)">Menu Order</button>
-            <button type="button" class="tab view-tab" data-view="replace" role="tab" title="Find &amp; Replace — text in titles, content, Elementor, SEO and meta (g s)">Find &amp; Replace</button>
-            <button type="button" class="tab view-tab" data-view="keywords" role="tab" title="Focus Keywords — Yoast keyword duplicates (g k)">Focus Keywords</button>
+        <!-- Two-level nav: groups (row 2), then the tabs of the active group (row 3, hidden when the
+             group has one tab). Each view keeps its own #hash and g-shortcut (js/app.js NAV_GROUPS). -->
+        <nav class="nav-groups" id="navGroups" role="tablist" aria-label="Sections">
+            <button type="button" class="nav-group" data-group="dashboard" role="tab" title="Overview — what needs fixing on this site (g o)">Overview</button>
+            <button type="button" class="nav-group" data-group="content" role="tab" title="Posts &amp; pages: edit, status, order">Content</button>
+            <button type="button" class="nav-group" data-group="links" role="tab" title="Links inside post content: audit, UTM, fix">Links</button>
+            <button type="button" class="nav-group" data-group="seo" role="tab" title="Focus keywords, canonicals, redirects">SEO</button>
+            <button type="button" class="nav-group" data-group="tools" role="tab" title="Site-wide text tools">Tools</button>
+        </nav>
+
+        <div class="tab-group view-tab-group" id="viewTabs" role="tablist" aria-label="Tabs in this section">
+            <button type="button" class="tab view-tab active" data-view="overview" data-group="dashboard" role="tab" title="Overview — what needs fixing on this site (g o)">Overview</button>
+            <button type="button" class="tab view-tab" data-view="content" data-group="content" role="tab" title="Posts &amp; pages — inline edit, status, export (g c)">Posts &amp; Pages</button>
+            <button type="button" class="tab view-tab" data-view="menu" data-group="content" role="tab" title="Menu Order — reorder and edit title, slug, date (g m)">Menu Order</button>
+            <button type="button" class="tab view-tab" data-view="fixer" data-group="links" role="tab" title="Links — check, edit, fix, unlink and export every link in post content (g l)">Links</button>
+            <button type="button" class="tab view-tab" data-view="keywords" data-group="seo" role="tab" title="Focus Keywords — Yoast keyword duplicates (g k)">Focus Keywords</button>
+            <button type="button" class="tab view-tab" data-view="canonical" data-group="seo" role="tab" title="Canonicals — canonical URLs that redirect or are gone (g n)">Canonicals</button>
+            <button type="button" class="tab view-tab" data-view="redirects" data-group="seo" role="tab" title="Redirects — Yoast 301/410 rules (g r)">Redirects</button>
+            <button type="button" class="tab view-tab" data-view="replace" data-group="tools" role="tab" title="Find &amp; Replace — text in titles, content, Elementor, SEO and meta (g s)">Find &amp; Replace</button>
         </div>
 
         <div class="topbar-end">
+            <button type="button" class="fd-trigger" id="finderBtn" title="Search posts, tabs and actions (Ctrl+K / ⌘K)" aria-label="Search posts" aria-keyshortcuts="Control+K Meta+K">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span class="fd-trigger-label">Search posts…</span>
+                <kbd class="fd-trigger-kbd">Ctrl K</kbd>
+            </button>
             <div class="db-switch">
                 <label for="dbSelector">Site</label>
                 <select id="dbSelector" title="Switch which site's database this tool reads/writes"></select>
@@ -83,9 +100,10 @@
              Cards are rendered by js/overview.js; the markup below is only the frame + loading skeleton. -->
         <div id="overviewView" style="display:none">
 
-            <!-- Header: site, home link, freshness, refresh -->
-            <div class="ov-head">
+            <!-- Header: page title, site, home link, freshness, refresh -->
+            <header class="ov-head">
                 <div class="ov-site">
+                    <span class="ov-eyebrow">Site overview</span>
                     <div class="ov-site-line">
                         <h2 class="ov-site-name" id="ov-site-name">Overview</h2>
                         <span class="ov-live" id="ov-live" hidden title="This is the production site">LIVE</span>
@@ -99,37 +117,125 @@
                         Refresh
                     </button>
                 </div>
+            </header>
+
+            <!-- Hero: site health (checks passing + what needs attention) beside the KPI tiles -->
+            <div class="ov-hero">
+                <section class="ov-card ov-health" id="ov-card-health" aria-labelledby="ov-t-health"></section>
+                <div class="ov-kpis" id="ov-kpis" aria-label="Key numbers">
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                    <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+                </div>
             </div>
 
-            <!-- KPI strip -->
-            <div class="ov-kpis" id="ov-kpis" aria-label="Key numbers">
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
-                <div class="ov-kpi ov-skel"><span class="ov-sk ov-sk-label"></span><span class="ov-sk ov-sk-num"></span><span class="ov-sk ov-sk-sub"></span></div>
+            <!-- Sections: 12-column grid, every card has a fixed span so each row lines up -->
+            <h3 class="ov-section">Search &amp; SEO</h3>
+            <div class="ov-grid">
+                <section class="ov-card ov-span-12" id="ov-card-visibility" aria-labelledby="ov-t-visibility"></section>
+                <section class="ov-card ov-span-4" id="ov-card-seo" aria-labelledby="ov-t-seo"></section>
+                <section class="ov-card ov-span-4" id="ov-card-redirects" aria-labelledby="ov-t-redirects"></section>
+                <section class="ov-card ov-span-4" id="ov-card-canonical" aria-labelledby="ov-t-canonical"></section>
             </div>
 
-            <!-- Section cards -->
-            <div class="ov-grid" id="ov-grid">
-                <section class="ov-card" id="ov-card-seo" aria-labelledby="ov-t-seo"></section>
-                <section class="ov-card" id="ov-card-redirects" aria-labelledby="ov-t-redirects"></section>
-                <section class="ov-card" id="ov-card-links" aria-labelledby="ov-t-links"></section>
-                <section class="ov-card" id="ov-card-content" aria-labelledby="ov-t-content"></section>
-                <section class="ov-card" id="ov-card-revisions" aria-labelledby="ov-t-revisions"></section>
-                <section class="ov-card ov-card-activity" id="ov-card-activity" aria-labelledby="ov-t-activity" hidden></section>
+            <h3 class="ov-section">Content &amp; links</h3>
+            <div class="ov-grid">
+                <section class="ov-card ov-span-6" id="ov-card-content" aria-labelledby="ov-t-content"></section>
+                <section class="ov-card ov-span-6" id="ov-card-links" aria-labelledby="ov-t-links"></section>
+            </div>
+
+            <h3 class="ov-section">Maintenance &amp; activity</h3>
+            <div class="ov-grid">
+                <section class="ov-card ov-span-4" id="ov-card-revisions" aria-labelledby="ov-t-revisions"></section>
+                <section class="ov-card ov-span-8 ov-card-activity" id="ov-card-activity" aria-labelledby="ov-t-activity" hidden></section>
             </div>
         </div>
 
         <div id="contentView" style="display:none">
+
+            <!-- Bulk by URLs (js/bulk.js; was the Bulk URL Update tab): opened by the toolbar's
+                 "Bulk by URLs" button, #bulk or g b. -->
+            <div id="bulkSection" hidden>
+            <div class="card-panel">
+                <div class="panel-label">
+                    <span>Bulk by URLs — change the status of many posts at once</span>
+                    <button type="button" class="btn small" id="bulkCloseBtn" title="Hide this panel">✕ Close</button>
+                </div>
+
+                <ol class="bulk-steps" id="bulkSteps">
+                    <li class="is-current"><b>Paste URLs</b><span>Slugs, paths or full permalinks — one per line or comma-separated</span></li>
+                    <li><b>Check matches</b><span>See which posts were found and which weren't</span></li>
+                    <li><b>Set status &amp; apply</b><span>Pick posts and a status (e.g. Draft or Trash) — you confirm before anything is saved</span></li>
+                </ol>
+
+                <textarea id="bulkUrlsInput" class="bulk-textarea" rows="6"
+                    placeholder="my-post-slug&#10;https://example.com/another-post/&#10;/a-third-post/"></textarea>
+
+                <div class="toolbar">
+                    <button type="button" class="btn primary" id="bulkSearchBtn">Find posts</button>
+                    <button type="button" class="btn" id="bulkClearBtn">Clear</button>
+                    <span class="col-note" id="bulkInputCount"></span>
+                </div>
+            </div>
+
+            <div class="card-panel" id="bulkResultsPanel" style="display:none">
+                <div class="panel-label">
+                    <span>Matched posts</span>
+                    <div class="stats-row">
+                        <span>Matched <b id="bulkMatchedCount">0</b></span>
+                        <span>Not found <b id="bulkUnmatchedCount">0</b></span>
+                    </div>
+                </div>
+
+                <div class="toolbar bulk-apply-bar">
+                    <label class="col-check"><input type="checkbox" id="bulkSelectAll"> Select all matched</label>
+                    <div class="toolbar-sep" aria-hidden="true"></div>
+                    <span class="col-note">Set status to</span>
+                    <select id="bulkStatusSelect">
+                        <option value="publish">publish</option>
+                        <option value="draft">draft</option>
+                        <option value="pending">pending</option>
+                        <option value="private">private</option>
+                        <option value="future">future</option>
+                        <option value="trash">trash</option>
+                    </select>
+                    <button type="button" class="btn primary" id="bulkApplyBtn" disabled>Update status for selected</button>
+                </div>
+
+                <div class="table-wrap">
+                    <table id="bulkTable">
+                        <thead>
+                            <tr>
+                                <th class="bk-sel" aria-label="Select"></th>
+                                <th class="bk-id">ID</th>
+                                <th class="bk-type">Post Type</th>
+                                <th class="bk-title">Title</th>
+                                <th class="bk-slug">Slug</th>
+                                <th class="bk-url">Permalink</th>
+                                <th class="bk-status">Status</th>
+                                <th class="bk-from">Matched from</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bulkTableBody"></tbody>
+                    </table>
+                </div>
+
+                <div id="bulkUnmatchedWrap" style="display:none">
+                    <div class="panel-label"><span>Not found</span></div>
+                    <p class="col-note">No post matches these — check the slug/URL, or it may belong to an excluded post type.</p>
+                    <div id="bulkUnmatchedList" class="mono" style="white-space:pre-wrap"></div>
+                </div>
+            </div>
+            </div>
 
             <div class="card-panel">
                 <div class="panel-label">
                     <span>Filters &amp; search</span>
                     <div class="stats-row">
                         <span>Total matching <b id="stTotal">0</b></span>
-                        <span>Page <b id="stPage">1</b> of <b id="stPages">1</b></span>
                     </div>
                 </div>
 
@@ -156,6 +262,8 @@
                         <option value="missing_desc">Missing meta description</option>
                         <option value="missing_kw">Missing focus keyword</option>
                         <option value="dup_title">Duplicate meta title</option>
+                        <option value="noindex">Hidden from search (noindex)</option>
+                        <option value="nofollow">Links not followed (nofollow)</option>
                     </select>
                     <select id="fSort" title="Sort by">
                         <option value="post_date">Publish Date</option>
@@ -165,24 +273,16 @@
                         <option value="author">Author</option>
                     </select>
                     <button type="button" class="btn" id="fDir" title="Toggle sort direction">↓ DESC</button>
-                    <select id="fPerPage" title="Rows per page">
-                        <option value="10">10 / page</option>
-                        <option value="20">20 / page</option>
-                        <option value="50" selected>50 / page</option>
-                        <option value="100">100 / page</option>
-                        <option value="200">200 / page</option>
-                        <option value="500">500 / page</option>
-                        <option value="1000">1000 / page</option>
-                    </select>
 
                     <div class="toolbar-sep" aria-hidden="true"></div>
 
                     <button type="button" class="btn" id="moreFiltersBtn" title="Publish / modified date ranges">Dates ▾</button>
                     <button type="button" class="btn" id="columnsBtn" title="Choose which columns to show">Columns ▾</button>
                     <button type="button" class="btn" id="linkFilterBtn" title="Restrict the CSV export by live HTTP status">Link filter ▾</button>
-                    <button type="button" class="btn" id="checkAllLinksBtn" style="display:none">Check all links (page)</button>
+                    <button type="button" class="btn" id="checkAllLinksBtn" style="display:none" title="Live-check the permalink of every post on this page">Check status (page)</button>
 
                     <div class="toolbar-end">
+                        <button type="button" class="btn" id="bulkOpenBtn" title="Paste slugs / URLs and change their status in one go (g b)">⇪ Bulk by URLs</button>
                         <a class="btn primary" id="exportCsv" href="#" title="Export CSV - respects current filters, sort &amp; search">⬇ Export CSV</a>
                     </div>
                 </div>
@@ -226,9 +326,6 @@
             <div class="card-panel">
                 <div class="panel-label">
                     <span>Results</span>
-                    <div class="stats-row">
-                        <span>Showing <b id="stShowing">0</b> of <b id="stTotal2">0</b></span>
-                    </div>
                 </div>
 
                 <div class="toolbar" id="saveBar" style="display:none">
@@ -247,172 +344,11 @@
                     </table>
                 </div>
 
-                <div class="pagination">
-                    <div>Page <b id="stPage2">1</b></div>
-                    <div class="pager-btns">
-                        <button type="button" class="btn" id="pgFirst">« First</button>
-                        <button type="button" class="btn" id="pgPrev">‹ Prev</button>
-                        <button type="button" class="btn" id="pgNext">Next ›</button>
-                        <button type="button" class="btn" id="pgLast">Last »</button>
-                    </div>
-                </div>
+                <div id="contentPager"></div>
             </div>
         </div>
 
-        <!-- ══════════════════ LINKS & UTM VIEW ══════════════════ -->
-        <div id="linksView" style="display:none">
-
-            <!-- ══ Stats ══ -->
-            <div class="stats-grid kpi-row" id="lStatsGrid">
-                <div class="stat-card k-accent">
-                    <div class="stat-label"><i class="dot"></i>Posts</div>
-                    <div class="stat-val" id="lStatPosts">—</div>
-                    <div class="stat-hint">matching the filters</div>
-                </div>
-                <div class="stat-card k-neutral">
-                    <div class="stat-label"><i class="dot"></i>Total links</div>
-                    <div class="stat-val" id="lStatLinks">—</div>
-                    <div class="stat-hint">in those posts</div>
-                </div>
-                <button type="button" class="stat-card k-warn" data-lstat="utm" title="Show only posts with UTM links">
-                    <div class="stat-label"><i class="dot"></i>UTM links</div>
-                    <div class="stat-val" id="lStatUtm">—</div>
-                    <div class="stat-hint" id="lStatUtmHint">links carrying utm_ tags</div>
-                </button>
-                <button type="button" class="stat-card k-warn" data-lstat="utm" title="Show only posts with UTM links">
-                    <div class="stat-label"><i class="dot"></i>Posts with UTM</div>
-                    <div class="stat-val" id="lStatPostsUtm">—</div>
-                    <div class="stat-hint">click to show them</div>
-                </button>
-                <button type="button" class="stat-card k-ok" data-lstat="check" title="Live-check every link currently shown">
-                    <div class="stat-label"><i class="dot"></i>Checked</div>
-                    <div class="stat-val" id="lStatChecked">–</div>
-                    <div class="stat-hint" id="lStatCheckedHint">Not checked yet — click to check</div>
-                </button>
-                <button type="button" class="stat-card k-danger" data-lstat="broken" title="Show only posts with broken links">
-                    <div class="stat-label"><i class="dot"></i>Broken / error</div>
-                    <div class="stat-val" id="lStatBroken">–</div>
-                    <div class="stat-hint" id="lStatBrokenHint">known after checking</div>
-                </button>
-            </div>
-
-            <!-- ══ Filters & search ══ -->
-            <div class="card-panel">
-                <div class="panel-label">
-                    <span>Filters &amp; search</span>
-                    <div class="stats-row" style="margin-left:auto;display:flex;gap:8px;font-size:11.5px;color:var(--text3)">
-                        <span>Matching <b id="lStTotal" style="color:var(--text)">0</b></span>
-                        <span>Showing <b id="lStShown" style="color:var(--text)">0</b></span>
-                    </div>
-                </div>
-
-                <!-- Row 1: what to look at -->
-                <div class="toolbar">
-                    <select id="lPostType" title="Post type"><option value="">All Types</option></select>
-                    <select id="lStatus" title="Status"></select>
-                    <div class="toolbar-sep" aria-hidden="true"></div>
-                    <div class="search-wrap">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="11" cy="11" r="8" />
-                            <path d="m21 21-4.35-4.35" />
-                        </svg>
-                        <input type="search" id="lSearch" placeholder="Search title, slug, content, meta title/description…" autocomplete="off">
-                    </div>
-                </div>
-
-                <!-- Row 2: link-derived filters -->
-                <div class="toolbar">
-                    <div class="tab-group" id="lUtmTabs">
-                        <button type="button" class="tab active" data-utm="all">All Posts</button>
-                        <button type="button" class="tab" data-utm="utm">Has UTM</button>
-                        <button type="button" class="tab" data-utm="clean">Clean Links</button>
-                        <button type="button" class="tab" data-utm="nolinks">No Links</button>
-                    </div>
-                    <select id="lDomain" title="Filter by link domain"><option value="">All Domains</option></select>
-                    <select id="lLinkStatus" title="Filter by live check result (after checking)">
-                        <option value="">Any Status</option>
-                        <option value="unchecked">Unchecked</option>
-                        <option value="ok">OK (2xx)</option>
-                        <option value="redirect">Redirect (3xx)</option>
-                        <option value="broken">Broken (4xx/5xx)</option>
-                        <option value="error">Error / Timeout</option>
-                    </select>
-
-                    <div class="toolbar-sep" aria-hidden="true"></div>
-
-                    <button type="button" class="btn" id="lDatesBtn" title="Publish / modified date ranges">Dates ▾</button>
-                    <button type="button" class="btn" id="lCheckAllBtn" title="Live-check every link currently shown">Check all links</button>
-
-                    <div class="toolbar-end">
-                        <div class="export-wrap">
-                            <button type="button" class="btn primary" id="lExportBtn">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                                Export
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
-                            </button>
-                            <div class="export-menu" id="lExportMenu">
-                                <div class="export-menu-header">Export CSV (current filters)</div>
-                                <div class="export-item" data-mode="posts">One row per post <span class="ei-badge">posts</span></div>
-                                <div class="export-item" data-mode="links">One row per link <span class="ei-badge">links</span></div>
-                                <div class="export-item" data-mode="utm">UTM links only <span class="ei-badge warn">utm</span></div>
-                                <div class="export-menu-footer">
-                                    <label class="col-check"><input type="checkbox" id="lExportCheckLive"> Include live HTTP status <span class="col-note">(slow)</span></label>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="toolbar secondary" id="lDatesPanel">
-                    <div class="frow">
-                        <label class="flabel">Published From</label>
-                        <input type="date" id="lDateFrom">
-                    </div>
-                    <div class="frow">
-                        <label class="flabel">Published To</label>
-                        <input type="date" id="lDateTo">
-                    </div>
-                    <div class="frow">
-                        <label class="flabel">Modified From</label>
-                        <input type="date" id="lModFrom">
-                    </div>
-                    <div class="frow">
-                        <label class="flabel">Modified To</label>
-                        <input type="date" id="lModTo">
-                    </div>
-                    <button type="button" class="btn small" id="lClearDatesBtn">Clear</button>
-                </div>
-            </div>
-
-            <div class="cap-banner" id="lCapBanner" style="display:none"></div>
-
-            <!-- ══ Table ══ -->
-            <div class="table-shell">
-                <div class="loading-overlay" id="lLoadingOverlay"><span class="spinner"></span><span>Loading posts…</span></div>
-                <div class="table-wrap">
-                    <table>
-                        <thead id="lTableHead"></thead>
-                        <tbody id="lTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="pagination">
-                <span>Page <b id="lPgCur">1</b> of <b id="lPgTotal">1</b> · <b id="lPgRows">0</b> row(s)</span>
-                <div class="pager-btns">
-                    <select id="lPerPage" class="btn small" style="height:31px">
-                        <option value="20">20 / page</option>
-                        <option value="50" selected>50 / page</option>
-                        <option value="100">100 / page</option>
-                        <option value="200">200 / page</option>
-                    </select>
-                    <button type="button" class="btn small" id="lPgPrev">‹ Prev</button>
-                    <button type="button" class="btn small" id="lPgNext">Next ›</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- ══════════════════ LINK FIXER VIEW (js/fixer.js) ══════════════════ -->
+        <!-- ══════════════════ LINKS VIEW (js/fixer.js; was Link Fixer + Links & UTM) ══════════════════ -->
         <div id="fixerView" style="display:none">
 
             <!-- Scan bar: what to scan + run the check -->
@@ -467,6 +403,22 @@
                         <span class="fx-switch-track"></span>
                         <span class="fx-switch-label">Auto-check</span>
                     </label>
+                    <button type="button" class="btn" id="fx-dates-btn" title="Only posts published / modified in a date range">Dates ▾</button>
+                    <div class="export-wrap">
+                        <button type="button" class="btn" id="fx-export-btn" title="Site-wide CSV of every post's links (current content types, status and dates - not just this page)">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Export ▾
+                        </button>
+                        <div class="export-menu" id="fx-export-menu">
+                            <div class="export-menu-header">Site-wide CSV (types, status, dates)</div>
+                            <div class="export-item" data-mode="posts">One row per post <span class="ei-badge">posts</span></div>
+                            <div class="export-item" data-mode="links">One row per link <span class="ei-badge">links</span></div>
+                            <div class="export-item" data-mode="utm">UTM links only <span class="ei-badge warn">utm</span></div>
+                            <div class="export-menu-footer">
+                                <label class="col-check"><input type="checkbox" id="fx-export-live"> Include live HTTP status <span class="col-note">(slow)</span></label>
+                            </div>
+                        </div>
+                    </div>
                     <a class="fx-site-url" id="fx-site-url" target="_blank" rel="noopener" title="Open the site"></a>
 
                     <div class="fx-scan-end">
@@ -480,6 +432,13 @@
                             <div class="fx-progress-bg"><div class="fx-progress-fill" id="fx-progress-fill"></div></div>
                         </div>
                     </div>
+                </div>
+                <div class="toolbar secondary" id="fx-dates-panel">
+                    <div class="frow"><label class="flabel" for="fx-date-from">Published from</label><input type="date" id="fx-date-from" data-fx-date="date_from"></div>
+                    <div class="frow"><label class="flabel" for="fx-date-to">Published to</label><input type="date" id="fx-date-to" data-fx-date="date_to"></div>
+                    <div class="frow"><label class="flabel" for="fx-mod-from">Modified from</label><input type="date" id="fx-mod-from" data-fx-date="mod_from"></div>
+                    <div class="frow"><label class="flabel" for="fx-mod-to">Modified to</label><input type="date" id="fx-mod-to" data-fx-date="mod_to"></div>
+                    <button type="button" class="btn small" id="fx-dates-clear">Clear</button>
                 </div>
             </section>
 
@@ -593,26 +552,8 @@
                 </table>
             </div>
 
-            <!-- Footer / pagination -->
-            <footer class="pagination fx-footer">
-                <span id="fx-footer-info">—</span>
-                <div class="pager-btns">
-                    <label class="fx-field">Posts / page
-                        <select id="fx-perpage">
-                            <option value="25">25</option>
-                            <option value="50" selected>50</option>
-                            <option value="100">100</option>
-                            <option value="200">200</option>
-                            <option value="500">500</option>
-                        </select>
-                    </label>
-                    <label class="fx-field">Page
-                        <input type="number" class="fx-page-input" id="fx-page" value="1" min="1" title="Type a page number and press Enter">
-                        <span id="fx-page-total">/ 1</span>
-                    </label>
-                </div>
-                <nav class="fx-pagination" id="fx-pagination" aria-label="Pages"></nav>
-            </footer>
+            <!-- Footer / pagination (mdPager) -->
+            <footer class="fx-footer" id="fx-pager"></footer>
         </div>
 
         <!-- ══════════════════ REDIRECTS VIEW ══════════════════ -->
@@ -623,7 +564,6 @@
                     <span>Redirects — Yoast SEO Premium</span>
                     <div class="stats-row">
                         <span>Total matching <b id="rStTotal">0</b></span>
-                        <span>Page <b id="rStPage">1</b> of <b id="rStPages">1</b></span>
                     </div>
                 </div>
 
@@ -655,18 +595,11 @@
                         <option value="type">Type</option>
                     </select>
                     <button type="button" class="btn" id="rDir" title="Toggle sort direction">↑ ASC</button>
-                    <select id="rPerPage" title="Rows per page">
-                        <option value="10">10 / page</option>
-                        <option value="20">20 / page</option>
-                        <option value="50" selected>50 / page</option>
-                        <option value="100">100 / page</option>
-                        <option value="200">200 / page</option>
-                    </select>
 
                     <div class="toolbar-sep" aria-hidden="true"></div>
 
                     <button type="button" class="btn" id="rLinkFilterBtn" title="Restrict the CSV export by live HTTP status">Link filter ▾</button>
-                    <button type="button" class="btn" id="rCheckAllLinksBtn">Check all origin links (page)</button>
+                    <button type="button" class="btn" id="rCheckAllLinksBtn" title="Live-check every origin URL on this page (does the rule fire?)">Check status (page)</button>
                     <button type="button" class="btn" id="rClearFiltersBtn">Clear filters</button>
 
                     <div class="toolbar-end">
@@ -700,9 +633,7 @@
             <div class="card-panel">
                 <div class="panel-label">
                     <span>Results</span>
-                    <div class="stats-row">
-                        <span>Showing <b id="rStShowing">0</b> of <b id="rStTotal2">0</b></span>
-                    </div>
+
                 </div>
 
                 <div class="table-wrap">
@@ -716,89 +647,7 @@
                     </table>
                 </div>
 
-                <div class="pagination">
-                    <div>Page <b id="rStPage2">1</b></div>
-                    <div class="pager-btns">
-                        <button type="button" class="btn" id="rPgFirst">« First</button>
-                        <button type="button" class="btn" id="rPgPrev">‹ Prev</button>
-                        <button type="button" class="btn" id="rPgNext">Next ›</button>
-                        <button type="button" class="btn" id="rPgLast">Last »</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ══════════════════ BULK URL UPDATE VIEW ══════════════════ -->
-        <div id="bulkView" style="display:none">
-
-            <div class="card-panel">
-                <div class="panel-label">
-                    <span>Bulk URL update — change the status of many posts at once</span>
-                </div>
-
-                <ol class="bulk-steps" id="bulkSteps">
-                    <li class="is-current"><b>Paste URLs</b><span>Slugs, paths or full permalinks — one per line or comma-separated</span></li>
-                    <li><b>Check matches</b><span>See which posts were found and which weren't</span></li>
-                    <li><b>Set status &amp; apply</b><span>Pick posts and a status (e.g. Draft or Trash) — you confirm before anything is saved</span></li>
-                </ol>
-
-                <textarea id="bulkUrlsInput" class="bulk-textarea" rows="6"
-                    placeholder="my-post-slug&#10;https://example.com/another-post/&#10;/a-third-post/"></textarea>
-
-                <div class="toolbar">
-                    <button type="button" class="btn primary" id="bulkSearchBtn">Find posts</button>
-                    <button type="button" class="btn" id="bulkClearBtn">Clear</button>
-                    <span class="col-note" id="bulkInputCount"></span>
-                </div>
-            </div>
-
-            <div class="card-panel" id="bulkResultsPanel" style="display:none">
-                <div class="panel-label">
-                    <span>Matched posts</span>
-                    <div class="stats-row">
-                        <span>Matched <b id="bulkMatchedCount">0</b></span>
-                        <span>Not found <b id="bulkUnmatchedCount">0</b></span>
-                    </div>
-                </div>
-
-                <div class="toolbar">
-                    <label class="col-check"><input type="checkbox" id="bulkSelectAll"> Select all matched</label>
-                    <div class="toolbar-sep" aria-hidden="true"></div>
-                    <span class="col-note">Set status to</span>
-                    <select id="bulkStatusSelect">
-                        <option value="publish">publish</option>
-                        <option value="draft">draft</option>
-                        <option value="pending">pending</option>
-                        <option value="private">private</option>
-                        <option value="future">future</option>
-                        <option value="trash">trash</option>
-                    </select>
-                    <button type="button" class="btn primary" id="bulkApplyBtn" disabled>Update status for selected</button>
-                </div>
-
-                <div class="table-wrap">
-                    <table id="bulkTable">
-                        <thead>
-                            <tr>
-                                <th></th>
-                                <th>ID</th>
-                                <th>Post Type</th>
-                                <th>Title</th>
-                                <th>Slug</th>
-                                <th class="url-col">Permalink</th>
-                                <th>Status</th>
-                                <th>Matched from</th>
-                            </tr>
-                        </thead>
-                        <tbody id="bulkTableBody"></tbody>
-                    </table>
-                </div>
-
-                <div id="bulkUnmatchedWrap" style="display:none">
-                    <div class="panel-label"><span>Not found</span></div>
-                    <p class="col-note">No post matches these — check the slug/URL, or it may belong to an excluded post type.</p>
-                    <div id="bulkUnmatchedList" class="mono" style="white-space:pre-wrap"></div>
-                </div>
+                <div id="rPager"></div>
             </div>
         </div>
 
@@ -926,10 +775,9 @@
                     <div class="stats-row">
                         <span>Site <b id="fr-site-label">…</b></span>
                     </div>
-                    <button type="button" class="hist-btn" id="fr-history-btn" title="Find &amp; Replace history on this site — with undo">
+                    <button type="button" class="hist-btn" id="fr-history-btn" title="Every Find &amp; Replace on this site in History — with undo (u)">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></svg>
                         <span class="hist-btn-label">Replace history</span>
-                        <span class="hist-count" id="fr-history-count">0</span>
                     </button>
                 </div>
 
@@ -1128,50 +976,110 @@
                     </div>
                 </div>
 
-                <div class="pagination">
-                    <span id="kw-pg-info">—</span>
-                    <div class="pager-btns">
-                        <select id="kw-page-len" class="btn small" title="Rows per page" aria-label="Rows per page">
-                            <option value="10">10 / page</option>
-                            <option value="25">25 / page</option>
-                            <option value="50">50 / page</option>
-                            <option value="100" selected>100 / page</option>
-                            <option value="250">250 / page</option>
-                            <option value="500">500 / page</option>
-                        </select>
-                        <button type="button" class="btn" data-kw-page="first" title="First page">«</button>
-                        <button type="button" class="btn" data-kw-page="prev" title="Previous page (←)">‹ Prev</button>
-                        <span class="kw-pg-cur">Page <b id="kw-pg-cur">1</b> of <b id="kw-pg-total">1</b></span>
-                        <button type="button" class="btn" data-kw-page="next" title="Next page (→)">Next ›</button>
-                        <button type="button" class="btn" data-kw-page="last" title="Last page">»</button>
+                <div id="kw-pager"></div>
+            </div>
+        </div>
+
+        <!-- ══════════════════ CANONICALS VIEW (js/canonical.js, css/canonical.css) ══════════════════ -->
+        <div id="canonicalView" style="display:none">
+
+            <!-- Stat cards double as filter shortcuts -->
+            <div class="stats-grid kpi-row" id="cn-stats">
+                <button type="button" class="stat-card k-danger" data-cn-kind="" data-cn-scope="live" title="Live posts whose canonical is broken">
+                    <div class="stat-label"><i class="dot"></i>Live posts affected</div>
+                    <div class="stat-val" id="cn-k-live">—</div>
+                    <div class="stat-hint" id="cn-k-scanned">published / private / scheduled</div>
+                </button>
+                <button type="button" class="stat-card k-danger" data-cn-kind="gone" title="Canonical URL answers 410 Gone">
+                    <div class="stat-label"><i class="dot"></i>→ 410 Gone</div>
+                    <div class="stat-val" id="cn-k-gone">—</div>
+                    <div class="stat-hint">remove the canonical</div>
+                </button>
+                <button type="button" class="stat-card k-warn" data-cn-kind="redirect" title="Canonical URL is redirected (301/302/307)">
+                    <div class="stat-label"><i class="dot"></i>→ Redirect</div>
+                    <div class="stat-val" id="cn-k-redirect">—</div>
+                    <div class="stat-hint">point at the target or remove</div>
+                </button>
+                <button type="button" class="stat-card k-warn" data-cn-kind="not_live" title="Canonical names a trashed / unpublished post">
+                    <div class="stat-label"><i class="dot"></i>→ Trashed / unpublished</div>
+                    <div class="stat-val" id="cn-k-not_live">—</div>
+                    <div class="stat-hint">no redirect yet - 404s</div>
+                </button>
+                <button type="button" class="stat-card k-neutral" data-cn-kind="unmatched" title="No post, page or redirect matches - live-check to confirm">
+                    <div class="stat-label"><i class="dot"></i>Unmatched</div>
+                    <div class="stat-val" id="cn-k-unmatched">—</div>
+                    <div class="stat-hint">archive / static? check live</div>
+                </button>
+            </div>
+
+            <div class="card-panel">
+                <div class="panel-label">
+                    <span>Canonical URLs that redirect, are gone, or point at a retired post</span>
+                    <div class="stats-row">
+                        <span>Matching <b id="cn-st-total">0</b></span>
                     </div>
                 </div>
+
+                <div class="toolbar">
+                    <div class="search-wrap">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.35-4.35" />
+                        </svg>
+                        <input type="search" id="cn-search" placeholder="Search title, post URL, canonical…" autocomplete="off" aria-label="Search">
+                    </div>
+                    <select id="cn-kind" title="Issue" aria-label="Issue">
+                        <option value="">All issues</option>
+                        <option value="gone">→ 410 Gone</option>
+                        <option value="redirect">→ Redirect</option>
+                        <option value="not_live">→ Trashed / unpublished post</option>
+                        <option value="unmatched">Unmatched (check live)</option>
+                    </select>
+                    <select id="cn-scope" title="Post status" aria-label="Post status">
+                        <option value="">All statuses</option>
+                        <option value="live">Live posts only</option>
+                        <option value="other">Drafts / pending only</option>
+                    </select>
+
+                    <div class="toolbar-end">
+                        <button type="button" class="btn" id="cn-refresh" title="Re-run the audit (r)">↻ Refresh</button>
+                        <button type="button" class="btn" id="cn-check-page" title="Live-check every canonical URL on this page">Check status (page)</button>
+                        <a class="btn primary" id="cn-export" href="#" title="Download every issue as CSV">⬇ Export CSV</a>
+                    </div>
+                </div>
+
+                <div class="toolbar cn-bulk" id="cn-bulk" hidden>
+                    <span><b id="cn-sel-count">0</b> selected</span>
+                    <button type="button" class="btn danger small" id="cn-bulk-remove">Remove canonical</button>
+                    <button type="button" class="btn small" id="cn-bulk-target" title="Only rows with a suggested target">Use redirect target</button>
+                    <button type="button" class="btn small" id="cn-bulk-clear">Clear selection</button>
+                </div>
+            </div>
+
+            <div class="card-panel">
+                <div class="table-wrap">
+                    <table id="cn-table">
+                        <thead>
+                            <tr>
+                                <th class="r-sel-col"><input type="checkbox" id="cn-select-all" aria-label="Select all on this page"></th>
+                                <th>Post</th>
+                                <th>Canonical URL</th>
+                                <th>Issue</th>
+                                <th>Suggested canonical</th>
+                                <th>Live status</th>
+                                <th class="r-act-col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cn-body">
+                            <tr><td colspan="7" class="state-msg"><span class="spinner"></span> Loading…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div id="cn-pager"></div>
             </div>
         </div>
 
     
-    </div>
-
-    <!-- ══ Post link-detail modal ══ -->
-    <div id="detailModal" class="modal-backdrop">
-        <div class="modal">
-            <div class="modal-header">
-                <div>
-                    <div class="modal-title" id="detailTitle">Post</div>
-                    <div class="modal-meta" id="detailMeta"></div>
-                </div>
-                <button class="modal-close" id="detailClose" aria-label="Close">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-                </button>
-            </div>
-            <div class="modal-body">
-                <div class="modal-actions">
-                    <span class="col-note" id="detailLinkCount">0 links</span>
-                    <button type="button" class="btn small" id="detailCheckAllBtn">Check all links in this post</button>
-                </div>
-                <div class="link-cards" id="detailLinkCards"></div>
-            </div>
-        </div>
     </div>
 
     <!-- ══ Link Fixer: floating bulk action bar ══ -->
@@ -1382,14 +1290,16 @@
                     <div class="help-section-title">Everywhere</div>
                     <div class="keys"><span class="fx-kbd">?</span></div><div>This list</div>
                     <div class="keys"><span class="fx-kbd">/</span></div><div>Focus the current tab's search</div>
-                    <div class="keys"><span class="fx-kbd">g</span> then <span class="fx-kbd">c</span> <span class="fx-kbd">l</span> <span class="fx-kbd">f</span> <span class="fx-kbd">r</span> <span class="fx-kbd">b</span></div><div>Go to Content / Links / Fixer / Redirects / Bulk</div>
+                    <div class="keys"><span class="fx-kbd">g</span> then <span class="fx-kbd">c</span> <span class="fx-kbd">l</span> <span class="fx-kbd">r</span> <span class="fx-kbd">b</span></div><div>Go to Content / Links / Redirects / Bulk by URLs</div>
+                    <div class="keys"><span class="fx-kbd">Ctrl</span>+<span class="fx-kbd">K</span></div><div>Search posts, tabs and actions</div>
                     <div class="keys"><span class="fx-kbd">g</span> then <span class="fx-kbd">o</span></div><div>Go to Overview</div>
+                    <div class="keys"><span class="fx-kbd">g</span> then <span class="fx-kbd">n</span></div><div>Go to Canonicals</div>
                     <div class="keys"><span class="fx-kbd">g</span> then <span class="fx-kbd">m</span> <span class="fx-kbd">s</span> <span class="fx-kbd">k</span></div><div>Go to Menu Order / Find &amp; Replace / Focus Keywords</div>
                     <div class="keys"><span class="fx-kbd">h</span></div><div>Open History — every change on this site, with undo</div>
                     <div class="keys"><span class="fx-kbd">n</span></div><div>Redirects: add a redirect (<span class="fx-kbd">Esc</span> clears the selection)</div>
                     <div class="keys"><span class="fx-kbd">Esc</span></div><div>Close dialogs, clear search or selection</div>
 
-                    <div class="help-section-title">Link Fixer</div>
+                    <div class="help-section-title">Links</div>
                     <div class="keys"><span class="fx-kbd">f</span></div><div>Find links site-wide</div>
                     <div class="keys"><span class="fx-kbd">c</span></div><div>Check links in the current view</div>
                     <div class="keys"><span class="fx-kbd">r</span></div><div>Reload posts</div>
@@ -1479,33 +1389,13 @@
         </div>
     </div>
 
-    <!-- ══ Find & Replace: history drawer (js/replace.js) ══ -->
-    <div class="drawer-scrim" id="fr-drawer-scrim"></div>
-    <aside class="drawer" id="fr-drawer" aria-label="Find &amp; Replace history" aria-hidden="true">
-        <div class="drawer-head">
-            <div>
-                <h3>Find &amp; Replace history · <span id="fr-drawer-site"></span></h3>
-                <span class="drawer-sub">Every replace on this site — undo any of them (fields edited since are left alone)</span>
-            </div>
-            <button type="button" class="modal-close" id="fr-drawer-close" title="Close (Esc)" aria-label="Close">×</button>
-        </div>
-        <div class="drawer-tools">
-            <input type="search" id="fr-drawer-search" placeholder="Filter by find / replace text…" autocomplete="off">
-            <button type="button" class="btn small" id="fr-drawer-reload" title="Reload">↻</button>
-        </div>
-        <div class="drawer-body" id="fr-drawer-list"></div>
-        <div class="drawer-foot">
-            <span class="col-note">Saved on the server in backups/</span>
-        </div>
-    </aside>
-
     <!-- (none: the Focus Keywords tab needs no extra modal markup) -->
 
     <div id="toast" aria-live="polite"></div>
 
     <script src="js/common.js"></script>
+    <script src="js/ui.js"></script>
     <script src="js/content.js"></script>
-    <script src="js/links.js"></script>
     <script src="js/fixer.js"></script>
     <script src="js/history.js"></script>
     <script src="js/redirects.js"></script>
@@ -1513,6 +1403,8 @@
     <script src="js/menu-order.js"></script>
     <script src="js/replace.js"></script>
     <script src="js/keywords.js"></script>
+    <script src="js/canonical.js"></script>
+    <script src="js/finder.js"></script>
     <script src="js/overview.js"></script>
     <script src="js/views.js"></script>
     <script src="js/app.js"></script>

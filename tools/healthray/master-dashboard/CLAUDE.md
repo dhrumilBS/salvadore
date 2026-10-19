@@ -1,4 +1,4 @@
-# Master Dashboard — Content, Links & UTM, Link Fixer, Redirects, Bulk URL Update, Menu Order, Find & Replace, Focus Keywords
+# Master Dashboard — Overview, Content (+ Bulk by URLs), Menu Order, Links, Focus Keywords, Canonicals, Redirects, Find & Replace
 
 One standalone PHP + vanilla-JS tool (no WordPress hooks, no build step) that
 talks to one or more WordPress databases directly over `mysqli`. It replaces
@@ -6,9 +6,9 @@ three former sibling tools that duplicated most of their plumbing:
 
 | Former tool | Became |
 |---|---|
-| `../datewise/` (Content, Redirects, Bulk URL Update tabs) | same three tabs here |
-| `../link-checker/` (Link & UTM Checker) | the **Links & UTM** tab |
-| `../post-content/` (Link Checker / fixer) | the **Link Fixer** tab |
+| `../datewise/` (Content, Redirects, Bulk URL Update tabs) | Content (Bulk is its **Bulk by URLs** panel) + Redirects |
+| `../link-checker/` (Link & UTM Checker) | the **Links** tab (its Dates filter + site-wide Export) |
+| `../post-content/` (Link Checker / fixer) | the **Links** tab (code still `fixer`, `#fixer`) |
 | `../menu-order/` | the **Menu Order** tab |
 | `../replace/` (Find & Replace) | the **Find & Replace** tab |
 | `../focus-keyword/` (duplicate focus keywords; its login was not ported) | the **Focus Keywords** tab |
@@ -48,6 +48,10 @@ Don't fork this per site: a new WordPress site is a new `$DATABASES` entry in
   the vetted IP is pinned so curl can't re-resolve (DNS rebinding); redirects
   are never followed. Every caller must pass the pins (`dw_check_plans()`) to
   `dw_check_urls_concurrent()` / `dw_check_url_once()`.
+  Load: max `DW_CHECK_PER_HOST` (3) requests per host per call, `DW_CHECK_TIMEOUT` 15s, timeouts get one
+  more try at 1 per host. Cloudflare doesn't cache HEAD, so each check renders on the WP origin - 30 at
+  once made healthray.com time out on good pages. Status 0 results carry `error_kind`
+  (timeout/dns/connect/ssl/error, from curl errno); the badges label it via `noResponse()` (common.js).
 - **Frontend**: `js/common.js` holds the shared helpers (qs/escape/toast/copy,
   `urlCellHtml`, theme, site switcher, filter options, trash->410 prompts) and
   the **`LinkStatus`** checker. Its cache is keyed **by URL**, shared across
@@ -57,22 +61,44 @@ Don't fork this per site: a new WordPress site is a new `$DATABASES` entry in
 ## Layout
 
 ```
-index.html          one page, 8 views toggled by #viewTabs (hash: #content #links #fixer #redirects #bulk
-                    #menu #replace #keywords; Link Fixer keeps its filters after a "?": #fixer?page=2&status=error&find=...,
+index.html          one page, views toggled by a two-level nav: #navGroups (Overview / Content / Links / SEO /
+                    Tools) above #viewTabs (each .view-tab has data-group; only the active group's tabs show,
+                    the row hides for one-tab groups; a group click reopens its last tab, md.nav.last).
+                    A new tab = a .view-tab with data-group + a VIEWS entry (hash: #overview #content #links #fixer
+                    #redirects #menu #replace #keywords #canonical; retired #links / #bulk still work via
+                    VIEW_ALIASES in app.js; Link Fixer keeps its filters after a "?": #fixer?page=2&status=error&find=...,
                     Find & Replace accepts #replace?find=...&replace=... and searches straight away)
-style.css           datewise base, Links-tab components, then shared dialogs/drawer + fx- Link Fixer styles
+style.css           base + shared components (stat cards, modals, export menu, dialogs, History drawer, nav,
+                    pager); body.is-live-site = red top edge + "LIVE SITE" line in every write confirm
 js/common.js        shared helpers, confirmDialog()/alertDialog(), toast(), LinkStatus
+js/ui.js            shared list building blocks every tab uses: mdPager (pagination footer: "Showing a–b of N",
+                    numbered pages, rows/page saved per tab), mdSelection (row selection + select-all state),
+                    tableStateRow (loading/empty/error row), mdStore (all prefs: md.<key>, never throws)
 js/content.js       Content tab (staged edits, confirmed saves)
-js/links.js         Links & UTM tab (client-side utm/domain/status filters, detail modal -> "Fix in Link Fixer")
-js/fixer.js         Link Fixer tab: edit / fix-redirect / unlink / find-replace links in post_content + FAQ fields
+js/fixer.js         Links tab (was Link Fixer + Links & UTM): check / edit / fix-redirect / unlink / find-replace links in
+                    post_content + FAQ fields; Dates filter; site-wide CSV export (links_export.php)
 js/history.js       unified History drawer (every write on this site, filters, diff, Undo, CSV) - see "Activity history"
 js/redirects.js     Redirects tab (list + add/edit/duplicate/delete, selection bulk bar, import)
-js/bulk.js          Bulk URL Update tab
+js/bulk.js          Bulk by URLs panel at the top of the Content tab (button, #bulk, g b): paste slugs/URLs -> status
 js/menu-order.js    Menu Order tab (IIFE; mo- ids): inline edit order/title/slug/date, drag reorder, renumber, review & save
 js/replace.js       Find & Replace tab (IIFE; fr- ids): literal text search over title/content/excerpt/Elementor/Yoast/meta,
-                    JSON + serialized aware, backups + undo, own history drawer (#fr-drawer)
+                    JSON + serialized aware, backups + undo; its "Replace history" opens the shared History
+                    drawer filtered to Find & Replace (openHistory({source:'replace'}))
 js/keywords.js      Focus Keywords tab (IIFE; kw- ids, read-only): duplicate Yoast focus keywords, client-side table/CSV
-css/*.css           one stylesheet per ported tab, scoped to its view
+js/canonical.js     Canonicals tab (IIFE; cn- ids, #canonical, g n): canonical URLs that redirect / are gone / name a
+                    retired post; remove or "use redirect target", client-side filters + CSV
+css/*.css           one stylesheet per tab, scoped to its view (css/links.css = the fx- Links tab, loaded
+                    right after style.css; its fx-modal-* pieces are reused by the Redirects editor)
+js/finder.js        Ctrl/Cmd+K palette + post drawer (read-only; finder_search.php / finder_post.php): search
+                    posts by title/slug/ID/URL, jump to tabs, run actions. Gets every key first (onGlobalKey)
+js/overview.js      Overview: header -> hero (Site health = checks passing + failing checks worst-first, built only from
+                    numbers the cards below already show - healthChecks(); KPI tiles) -> titled sections on a 12-col grid
+                    (.ov-span-4/6/8/12 in index.html, rows stretch to one height). Cards share cardHead() (icon tile, title,
+                    CARD_SUBS subtitle). Search visibility bar colours (--vis-*, css/overview.css) passed the dataviz
+                    palette validator for both themes - re-run it if you change them.
+                    Each number deep-links into its tab pre-filtered (incl. Canonical URLs,
+                    from canonical_report.php?summary=1). Search visibility card = every site side by side
+                    (robots_summary.php); another site's number switches site, then opens (sessionStorage md.ov.pendingGo)
 js/app.js           view switching, lazy loading, cross-tab staleness, global keyboard shortcuts, init
 api/                endpoints (below); api/lib/ shared PHP (lib/link_editor.php = Link Fixer)
 backups/            activity-<site>.jsonl (unified History log, lib/activity.php),
@@ -137,7 +163,8 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
   `link`/`text` kinds are display-only (Link Fixer / Find & Replace, whose own journals do the undo -
   `ref: {journal:'fixer'|'replace', id, ids?}`). "Before" values are read under the same row lock as the write.
 - Who logs: `update_post` (content), `bulk_update_status` (bulk, one entry), `add_redirect` / `redirect_save` (redirects, one entry per save),
-  `menu_save` (menu, one entry per save), `replace_apply`/`replace_undo`, `fixer_write`/`fixer_undo`, `kw_save` (keywords).
+  `menu_save` (menu, one entry per save), `replace_apply`/`replace_undo`, `fixer_write`/`fixer_undo`, `kw_save` (keywords),
+  `canonical_fix` (canonical).
   A new write endpoint must log too.
 - `activity_list.php` merges the older journals at read time (`fx-<id>` / `fr-<op>` entries) unless an activity
   entry already points at that journal line; undo state of journal-backed entries comes from the journal.
@@ -146,10 +173,14 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
   `post_modified`; trash/untrash undos never touch 410 redirects; redirect undos go through
   `dw_redirect_restore()` (backup first). Replace/Fixer delegate to `fr_undo_op()` / `dw_fx_undo()`.
 - `js/history.js` wraps `api()` so any POST response carrying `activity_id` refreshes the badge
-  (writes of the last 24 h). Find & Replace keeps its own drawer (`#fr-drawer`) as well.
+  (writes of the last 24 h). `openHistory({source})` preselects a filter chip; the top-bar button and `h` open "All".
 - Tests: define `MD_ACTIVITY_DIR` (or env var, CLI only) to point the log at a temp dir.
 
 ## Rules that must survive changes
+
+- **List tabs use js/ui.js**: a paged table gets `mdPager` (no hand-built Prev/Next), state rows come
+  from `tableStateRow()`, and prefs go through `mdStore` - never raw `localStorage` (only `theme`, which
+  the inline `<head>` script reads before paint). Rows/page lives in the pager, not the filter panel.
 
 - **Writes and outbound checks need `require_same_origin()`** (`bootstrap.php`;
   `require_post_method()` calls it). This tool has no login, so it's the only
@@ -190,7 +221,22 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
   renaming an origin logs two History changes (old removed, new added). Regex rules are
   editable too (pattern must compile); they are matched by exact pattern, plain rules by
   `dw_redirect_key()`.
+- **Canonical check after retiring a URL**: `offerCanonicalCleanup(paths)` (common.js) runs after the
+  trash -> 410 prompts (whatever the answer - a trashed canonical target 404s anyway) and after a Redirects-tab
+  save that adds/edits a plain 301/302/307/410/451 rule. It asks `canonical_report.php?paths=` which posts use
+  those URLs as `_yoast_wpseo_canonical` and offers (confirmDialog) to remove them. Matching lives in
+  `lib/canonical.php` (`dw_canonical_audit()`): plain rules by `dw_redirect_key()`, regex rules too, 3xx chains
+  followed (max 5 hops) for the suggested target; trashed posts' own canonicals are ignored, external
+  (cross-domain) canonicals are out of scope. `canonical_fix.php` is all-or-nothing with an `expected` check,
+  syncs `wp_yoast_indexable.canonical`, does not bump `post_modified`, logs source `canonical`
+  (undo = the generic meta undo + indexable sync in `activity_undo.php`).
 - **Yoast meta keys** use the `_yoast_wpseo_*` prefix on these installs.
+- **Robots (Yoast "Advanced": noindex / nofollow)** are Content-tab fields `robots_index` (`''` = post type default,
+  `index`, `noindex`) and `robots_follow` (`follow`, `nofollow`), stored as Yoast does (`DW_ROBOTS_META` in
+  lib/query.php: `meta-robots-noindex` 1/2/no row, `meta-robots-nofollow` 1/no row). Every write and undo also
+  syncs `wp_yoast_indexable.is_robots_noindex/_nofollow` (`dw_robots_sync_indexable()`) - Yoast's front end reads
+  the indexable. The "Default (Yes/No)" label comes from `wpseo_titles` `noindex-<type>`. SEO filter `noindex` /
+  `nofollow` = set on the post itself.
 - **Permalinks** come from each site's real `permalink_structure` option
   (Healthray `/%category%/%postname%/`, Botphonic flat). Pages/CPTs use the
   parent/slug chain. Trashed slugs are cleaned of `__trashed` before building URLs.
@@ -211,8 +257,8 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
 | `list_posts.php` | GET | Content list (paged server-side) |
 | `update_post.php` | POST | save one field on one post |
 | `export.php` | GET | Content CSV (batched, optional live-check filter) |
-| `links_list.php` | GET | Links tab: posts + extracted links |
-| `links_export.php` | GET | Links CSV (`mode=posts|links|utm`, `check=1`) |
+| `links_list.php` | GET | posts + extracted links (Overview link check) |
+| `links_export.php` | GET | Links tab site-wide CSV (`mode=posts|links|utm`, `check=1`) |
 | `check_url_status.php` | GET | live-check one URL |
 | `check_links_bulk.php` | POST | live-check up to 300 URLs |
 | `redirects.php` / `redirects_export.php` | GET | Yoast redirects list / CSV |
@@ -234,6 +280,10 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
 | `replace_history.php` | GET | Find & Replace journal, newest first |
 | `kw_options.php` / `kw_list.php` | GET | Focus Keywords: types + categories / rows with duplicate flags |
 | `kw_save.php` | POST | Focus Keywords: save staged keyword edits (JSON `changes:[{post_id, focus_keyword, expected}]`, max 500). All-or-nothing; each row's stored `_yoast_wpseo_focuskw` must still equal `expected` (else 409 + per-row `conflict` errors). Empty = meta deleted; syncs `wp_yoast_indexable.primary_focus_keyword`, bumps `post_modified`. Edits in the tab stage inline and save only via the save bar's Review & save (`confirmDialog`) |
+| `canonical_report.php` | GET/POST | Canonicals: posts whose canonical hits a 410 / 3xx rule / retired post (`paths=` restricts to those URLs, `unmatched=0`, `format=csv`, `summary=1` counts only) |
+| `canonical_fix.php` | POST | `items` JSON `[{post_id, expected, canonical}]` (max 1000, `''` = remove). All-or-nothing, 409 on conflict |
+| `robots_summary.php` | GET | Overview Search visibility: published posts per site (all `$DATABASES`, own connection each) by indexed / noindex on post / noindex by type default / nofollow, + `by_type` |
+| `finder_search.php` / `finder_post.php` | GET | Ctrl+K palette: post search / one post's detail (read-only) |
 | `_test_store.php` | CLI | redirect-store self test |
 
 ## Extension pointers
