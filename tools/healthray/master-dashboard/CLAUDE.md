@@ -230,6 +230,10 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
   (cross-domain) canonicals are out of scope. `canonical_fix.php` is all-or-nothing with an `expected` check,
   syncs `wp_yoast_indexable.canonical`, does not bump `post_modified`, logs source `canonical`
   (undo = the generic meta undo + indexable sync in `activity_undo.php`).
+- **Site time**: local <-> GMT goes through `dw_site_timezone()` (`dw_local_to_gmt()`, `dw_site_now()`; Menu Order has
+  its own `mo_site_timezone()`), never a fixed hour offset and never MySQL `NOW()` (the DB clock is UTC). Botphonic uses a
+  named zone (`America/Los_Angeles`, empty `gmt_offset`, -7/-8h with DST); Healthray uses `gmt_offset` 5.5. A publish-date
+  write or undo also syncs `wp_yoast_indexable.object_published_at` (`dw_sync_published_indexable()`).
 - **Yoast meta keys** use the `_yoast_wpseo_*` prefix on these installs.
 - **Robots (Yoast "Advanced": noindex / nofollow)** are Content-tab fields `robots_index` (`''` = post type default,
   `index`, `noindex`) and `robots_follow` (`follow`, `nofollow`), stored as Yoast does (`DW_ROBOTS_META` in
@@ -254,6 +258,7 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
 |---|---|---|
 | `databases.php` | GET | configured sites + current |
 | `filter_options.php` | GET | post types (with counts) + status map |
+| `category_counts.php` | GET | Content tab Category dropdown (Post tab only): post categories + posts per category in `status=`, `total` |
 | `list_posts.php` | GET | Content list (paged server-side) |
 | `update_post.php` | POST | save one field on one post |
 | `export.php` | GET | Content CSV (batched, optional live-check filter) |
@@ -290,5 +295,7 @@ Fixer IDs/classes `fx-`-prefixed, so they never collide with the Content tab's.
 
 - New editable field: `renderCell()` + `FIELD_LABELS` (`js/content.js`) + a case in `update_post.php`.
 - New export column: `$allColumns` in `export.php` + the key in `dw_hydrate_batch()`.
+- New sortable column: a key in `dw_sort_columns()` (constants.php) + `SORT_BY_COLUMN` and the `#fSort` option (Content headers,
+  dropdown and ↓/↑ button stay in sync via `syncSortControls()`). Link Status is live-only and never sorts.
 - New filter shared by Content + Links: `dw_parse_input()` / `dw_build_where()`, then a control + state key in each tab.
 - Excluded post types / statuses / sort columns: `api/lib/constants.php`.
