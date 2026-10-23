@@ -16,6 +16,7 @@ Internal tools for the Healthray, Botphonic and Bigscal WordPress sites. Served 
 | **Botphonic API** | `tools/botphonic/` | Endpoints for the Botphonic database. No page. |
 | **Image Downloader** | `tools/image-downloader/` | Pull every image from a site into a local folder. LAN only. |
 | **Blog Content Builder** | `tools/bigscal/` | Bigscal blog post, content boxes and CTAs in WordPress paste format; loads Google Docs (office network only). |
+| **Botphonic Cover Studio** | `tools/botphonic-blog-feature-img/` | Botphonic blog feature images that match the existing set: 1600 × 900 WebP under 90 KB, named after the post slug. One at a time or a week's batch as .zip; `make-covers.mjs` does the same from the command line. |
 | **Browser Snippets** | `tools/browser-snippets/` | DevTools snippets: alt-text fixer, schema generator, link editor… |
 | **Timestamp Converter** / **Phone Validator** | `tools/timestamp/`, `tools/phone-validator/` | Small standalone helpers. |
 
@@ -32,16 +33,25 @@ salvadore/
 │   ├── home.css, home.js   Dashboard styles + search / filter / "Recently opened"
 │   ├── icons/         One SVG per tool — its dashboard card icon and its favicon
 │   └── brand/         Company logos and the site favicon (linked from outside — never rename)
+├── usage/            Tool usage tracking
+│   ├── track.js, collect.php   On every tool page; appends visits to the log (rate-limited)
+│   ├── backup.php     Hourly (Task Scheduler "Salvadore usage backup"): copies the log to the
+│   │                  folder in backup-dir.txt (OneDrive) + records an anchor so deletions show
+│   ├── import-apache.php  One-time import of page views from Apache's access.log (done Oct 2026)
+│   └── report/        Who used which tool, when, where, how long - opens on this PC only
+│                      The log itself is in D:\xampp\salvadore-usage\ (outside htdocs, signed, append-only)
 └── tools/
     ├── healthray/     WordPress tools (table above)
     │                  conn.php + .env = the database connection for all of them
     ├── botphonic/     Botphonic database API (own conn.php + .env)
     ├── bigscal/       Blog Content Builder (page + api/read_doc.php for Google Docs)
+    ├── botphonic-blog-feature-img/  Botphonic Cover Studio (blog feature images; page + make-covers.mjs)
     └── image-downloader/  browser-snippets/  timestamp/  phone-validator/
 ```
 
 Bigger tools keep their own notes next to the code: `tools/healthray/master-dashboard/CLAUDE.md`,
-`tools/healthray/lead/CLAUDE.md`, `tools/healthray/wp_options/README.md`.
+`tools/healthray/lead/CLAUDE.md`, `tools/healthray/wp_options/README.md`,
+`tools/botphonic-blog-feature-img/HOW-TO-USE.txt` (+ `AGENTS.md` for AI coding tools).
 
 ## Setup on a new machine
 
@@ -73,6 +83,8 @@ committed (see `.gitignore`).
 - **Writes need a same-origin header and a confirmation.** Master Dashboard requires
   `X-Master-Dashboard: 1`, Template Pages `X-Template-Pages: 1`; both show what will change and
   ask before saving. Nothing auto-saves.
+- **Every tool page loads the usage tracker**: `<script src="<relative>/usage/track.js" defer></script>`
+  before `</head>`. A new page without it doesn't show up in the usage report.
 - **CSV exports escape cells** starting with `= + - @` so they can't run as Excel formulas.
 
 ## Adding a tool
