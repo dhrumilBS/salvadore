@@ -16,6 +16,13 @@ const ALL_COLUMNS = [
     { key: 'category', label: 'Category' },
     { key: 'meta_title', label: 'Meta Title' },
     { key: 'meta_description', label: 'Meta Description' },
+    // Yoast "Social" tab - empty = Yoast falls back to the meta title / description. Hidden until picked in Columns.
+    { key: 'og_title', label: 'Facebook / OG Title', defaultVisible: false },
+    { key: 'og_description', label: 'Facebook / OG Description', defaultVisible: false },
+    { key: 'twitter_title', label: 'X Title', defaultVisible: false },
+    { key: 'twitter_description', label: 'X Description', defaultVisible: false },
+    // Read-only: which image a social share shows (Yoast OG image, else featured image, else none)
+    { key: 'social_image', label: 'Social Image', defaultVisible: false },
     { key: 'publish_date', label: 'Publish Date' },
     // Yoast "Advanced" (sidebar of the WP editor): noindex / nofollow for this post.
     { key: 'robots_index', label: 'Show in Search' },
@@ -34,7 +41,7 @@ const contentState = {
     mod_from: '',
     mod_to: '',
     search: '',
-    seo: '',      // SEO gap filter: missing_title | missing_desc | missing_kw | dup_title
+    seo: '',      // SEO gap filter: missing_title | missing_desc | missing_kw | dup_title | dup_desc | long_title | long_desc | short_desc | noindex | nofollow
     category: '', // category term_id - Post tab only (cleared on any other type)
     sort: 'post_date',
     dir: 'DESC',
@@ -50,6 +57,10 @@ const FIELD_LABELS = {
     publish_date: 'Publish Date',
     meta_title: 'Meta Title',
     meta_description: 'Meta Description',
+    og_title: 'Facebook / OG Title',
+    og_description: 'Facebook / OG Description',
+    twitter_title: 'X Title',
+    twitter_description: 'X Description',
     robots_index: 'Show in search results',
     robots_follow: 'Follow links',
 };
@@ -265,6 +276,43 @@ function editableText(r, field) {
     return `<textarea class="cell-input cell-text" rows="2" data-id="${r.id}" data-field="${field}" spellcheck="false">${escapeHtml(r[field])}</textarea>`;
 }
 
+/* Meta length guide - keep in step with DW_SEO_LENGTH (api/lib/constants.php), which drives the length filters. */
+const SEO_LENGTH = { meta_title: { max: 60 }, meta_description: { min: 70, max: 155 } };
+
+/** "52 / 60" under a meta field: green when inside the guide, amber when outside it, hidden when empty. */
+function seoLengthHtml(field, value) {
+    const g = SEO_LENGTH[field];
+    const v = String(value ?? '').trim();
+    if (!g || !v) return '';
+    if (v.includes('%%')) return '<span class="len-count len-tpl" title="Uses Yoast variables - the final length is known only once Yoast fills them in">template</span>';
+    const n = [...v].length;
+    const over = n > g.max, under = g.min && n < g.min;
+    const tip = over ? `Over ${g.max} characters - Google will likely cut it off` : under ? `Under ${g.min} characters - room to say more` : 'Good length';
+    return `<span class="len-count ${over || under ? 'len-warn' : 'len-ok'}" title="${tip}">${n} / ${g.max}</span>`;
+}
+
+/** OG / X field: editable; empty shows what Yoast will use instead (meta title / description) as a placeholder. */
+function socialText(r, field) {
+    const fallback = field.endsWith('_title') ? r.meta_title : r.meta_description;
+    const ph = fallback ? `Empty - Yoast uses: ${String(fallback).slice(0, 80)}` : 'Empty - Yoast uses the meta value';
+    return `<textarea class="cell-input cell-text" rows="2" data-id="${r.id}" data-field="${field}" spellcheck="false" placeholder="${escapeHtml(ph)}">${escapeHtml(r[field] || '')}</textarea>`;
+}
+
+/** Social image source: OG image / featured image (thumbnail link) or a "None" warning. */
+function socialImageCell(img) {
+    if (!img || img.source === 'none' || !img.url) {
+        return '<span class="badge badge-draft" title="No Yoast Social image and no featured image - shares on Facebook / LinkedIn / X show no picture">None</span>';
+    }
+    const label = img.source === 'og' ? 'OG image' : 'Featured';
+    return `<a class="social-img" href="${escapeHtml(img.url)}" target="_blank" rel="noopener" title="${escapeHtml(img.url)}">`
+        + `<img src="${escapeHtml(img.url)}" alt="" loading="lazy"><span class="badge ${img.source === 'og' ? 'badge-publish' : 'badge-neutral'}">${label}</span></a>`;
+}
+
+/** Meta title / description cell: the textarea plus its live length counter. */
+function editableMeta(r, field) {
+    return `${editableText(r, field)}<span class="len-slot" data-len-for="${field}">${seoLengthHtml(field, r[field])}</span>`;
+}
+
 /** Path only (host is the same on every row) - full URL on hover, copy + open kept. */
 function permalinkCell(url) {
     if (!url) return '<span class="url-empty">—</span>';
@@ -296,9 +344,16 @@ function renderCell(r, key) {
         case 'category':
             return `<td class="col-category"><span class="truncate" title="${escapeHtml(decodeEntities(r.category))}">${escapeHtml(decodeEntities(r.category)) || '—'}</span></td>`;
         case 'meta_title':
-            return `<td class="col-meta_title">${editableText(r, 'meta_title')}</td>`;
+            return `<td class="col-meta_title">${editableMeta(r, 'meta_title')}</td>`;
         case 'meta_description':
-            return `<td class="col-meta_description">${editableText(r, 'meta_description')}</td>`;
+            return `<td class="col-meta_description">${editableMeta(r, 'meta_description')}</td>`;
+        case 'og_title':
+        case 'og_description':
+        case 'twitter_title':
+        case 'twitter_description':
+            return `<td class="col-${key}">${socialText(r, key)}</td>`;
+        case 'social_image':
+            return `<td class="col-social_image">${socialImageCell(r.social_image)}</td>`;
         case 'publish_date':
             return `<td class="col-publish_date"><input type="datetime-local" class="cell-input mono" data-id="${r.id}" data-field="publish_date" value="${toDatetimeLocal(r.publish_date)}"></td>`;
         case 'robots_index':
@@ -641,6 +696,13 @@ function bindContentTab() {
     });
     tbody.addEventListener('keydown', e => {
         if (e.key === 'Enter' && e.target.classList.contains('cell-text')) { e.preventDefault(); e.target.blur(); }
+    });
+    // Live length counter while typing a meta title / description
+    tbody.addEventListener('input', e => {
+        const input = e.target;
+        if (!SEO_LENGTH[input.dataset?.field]) return;
+        const slot = input.parentElement.querySelector(`.len-slot[data-len-for="${input.dataset.field}"]`);
+        if (slot) slot.innerHTML = seoLengthHtml(input.dataset.field, input.value);
     });
     tbody.addEventListener('click', e => {
         const btn = e.target.closest('.btn-save-row');

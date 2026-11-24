@@ -106,10 +106,13 @@ function ov_core(mysqli $conn)
         "SELECT p.ID AS id, p.post_type,
                 MAX(CASE WHEN m.meta_key = '_yoast_wpseo_title' THEN m.meta_value END) AS meta_title,
                 MAX(CASE WHEN m.meta_key = '_yoast_wpseo_metadesc' AND TRIM(m.meta_value) <> '' THEN 1 ELSE 0 END) AS has_desc,
-                MAX(CASE WHEN m.meta_key = '_yoast_wpseo_focuskw' THEN m.meta_value END) AS focus_kw
+                MAX(CASE WHEN m.meta_key = '_yoast_wpseo_focuskw' THEN m.meta_value END) AS focus_kw,
+                MAX(CASE WHEN m.meta_key = '_yoast_wpseo_metadesc' THEN m.meta_value END) AS meta_desc,
+                MAX(CASE WHEN m.meta_key = '_yoast_wpseo_opengraph-image' AND TRIM(m.meta_value) <> '' THEN 1 ELSE 0 END) AS has_og_image,
+                MAX(CASE WHEN m.meta_key = '_thumbnail_id' AND m.meta_value REGEXP '^[1-9][0-9]*$' THEN 1 ELSE 0 END) AS has_thumb
          FROM wp_posts p
          LEFT JOIN wp_postmeta m ON m.post_id = p.ID
-             AND m.meta_key IN ('_yoast_wpseo_title', '_yoast_wpseo_metadesc', '_yoast_wpseo_focuskw')
+             AND m.meta_key IN ('_yoast_wpseo_title', '_yoast_wpseo_metadesc', '_yoast_wpseo_focuskw', '_yoast_wpseo_opengraph-image', '_thumbnail_id')
          WHERE p.post_status = 'publish' AND $realType
          GROUP BY p.ID, p.post_type",
         // 3: revisions - same arithmetic as ../version/api.php?action=meta
@@ -149,7 +152,9 @@ function ov_core(mysqli $conn)
     $kwGroups = [];     // type => kw key => count
     $titleGroups = [];  // normalised custom title => count (site-wide)
     $seo = ['published' => 0, 'missing_title' => 0, 'missing_desc' => 0, 'missing_kw' => 0,
-        'dup_kw_posts' => 0, 'dup_kw_terms' => 0, 'dup_title_posts' => 0, 'dup_title_groups' => 0];
+        'dup_kw_posts' => 0, 'dup_kw_terms' => 0, 'dup_title_posts' => 0, 'dup_title_groups' => 0,
+        // Same definitions as the Content tab's filters (DW_SEO_LENGTH, no_image - query.php)
+        'long_title' => 0, 'long_desc' => 0, 'no_image' => 0];
     foreach ($seoRows as $r) {
         $t = $r['post_type'];
         $byType[$t] ??= ['published' => 0, 'missing_title' => 0, 'missing_desc' => 0, 'missing_kw' => 0, 'dup_kw_posts' => 0, 'dup_kw_terms' => 0];
@@ -168,6 +173,16 @@ function ov_core(mysqli $conn)
         if (!(int) $r['has_desc']) {
             $byType[$t]['missing_desc']++;
             $seo['missing_desc']++;
+        }
+        if ($title !== '' && strpos($title, '%%') === false && mb_strlen($title) > DW_SEO_LENGTH['title_max']) {
+            $seo['long_title']++;
+        }
+        $desc = trim((string) ($r['meta_desc'] ?? ''));
+        if ($desc !== '' && strpos($desc, '%%') === false && mb_strlen($desc) > DW_SEO_LENGTH['desc_max']) {
+            $seo['long_desc']++;
+        }
+        if (!(int) $r['has_og_image'] && !(int) $r['has_thumb']) {
+            $seo['no_image']++; // approximate: a thumbnail id whose attachment was deleted still counts as an image here
         }
         $kw = ov_kw_key($r['focus_kw'] ?? '');
         if ($kw === '') {
@@ -226,27 +241,32 @@ function ov_core(mysqli $conn)
 /**
  * Fingerprint of everything dw_load_yoast_redirects() + dw_attach_redirect_matches()
  * read: the redirect options + permalink structure, every real-type post's
- * slug/status/parent/date, the category tree, category assignments and Yoast
- * primary categories. One multi_query batch.
+ * slug/status/parent/date, the category tree (with names and post counts, for
+ * category-archive destinations), category assignments, Yoast primary
+ * categories, and per-post noindex + wpseo_titles (noindex destinations).
+ * One multi_query batch.
  */
 function ov_redirect_fingerprint(mysqli $conn)
 {
-    $opts = ov_sql_list($conn, [DW_OPT_REDIRECT_BASE, DW_OPT_REDIRECT_PLAIN, DW_OPT_REDIRECT_REGEX, 'permalink_structure', 'home']);
+    $opts = ov_sql_list($conn, [DW_OPT_REDIRECT_BASE, DW_OPT_REDIRECT_PLAIN, DW_OPT_REDIRECT_REGEX, 'permalink_structure', 'category_base', 'home', 'wpseo_titles']);
     $excluded = ov_sql_list($conn, dw_excluded_post_types());
     $rows = ov_multi($conn, [
         "SELECT COUNT(*) AS n, COALESCE(GROUP_CONCAT(option_name, ':', MD5(option_value) ORDER BY option_name), '') AS h
          FROM wp_options WHERE option_name IN ($opts)",
         "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', ID, post_type, post_status, post_name, post_parent, post_date))), 0) AS h
          FROM wp_posts WHERE post_type NOT IN ($excluded)",
-        "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', tt.term_id, tt.term_taxonomy_id, tt.parent, t.slug))), 0) AS h
+        "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', tt.term_id, tt.term_taxonomy_id, tt.parent, t.slug, t.name, tt.count))), 0) AS h
          FROM wp_term_taxonomy tt JOIN wp_terms t ON t.term_id = tt.term_id WHERE tt.taxonomy = 'category'",
         "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', object_id, term_taxonomy_id))), 0) AS h FROM wp_term_relationships",
         "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', post_id, meta_value))), 0) AS h
          FROM wp_postmeta WHERE meta_key = '_yoast_wpseo_primary_category'",
+        "SELECT COUNT(*) AS n, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', post_id, meta_value))), 0) AS h
+         FROM wp_postmeta WHERE meta_key = '" . $conn->real_escape_string(DW_ROBOTS_META['robots_index']) . "'",
     ]);
     $parts = array_map(fn($r) => ($r[0]['n'] ?? '') . '/' . ($r[0]['h'] ?? ''), $rows);
-    // Bump when the matching logic changes, so memos computed by older code are dropped (v2: CPT URL prefixes).
-    return md5('v2#' . implode('#', $parts));
+    // Bump when the matching logic changes, so memos computed by older code are dropped
+    // (v2: CPT URL prefixes; v3: category archive destinations; v4: chains + noindex destinations).
+    return md5('v4#' . implode('#', $parts));
 }
 
 /** Memo file for one site's redirect metrics (system temp dir - not web-reachable, not the DB). */
@@ -291,6 +311,8 @@ function ov_redirects(mysqli $conn, $dbKey, $fresh = false)
         'regex'        => count($rows) - $plain,
         'conflicts'    => count(dw_apply_redirect_match_filter($rows, 'origin_live')),
         'dest_missing' => count(dw_apply_redirect_match_filter($rows, 'dest_missing')),
+        'chains'       => count(dw_apply_redirect_match_filter($rows, 'chain')),
+        'dest_noindex' => count(dw_apply_redirect_match_filter($rows, 'dest_noindex')),
         'healthy'      => count(dw_apply_redirect_match_filter($rows, 'healthy')),
         'gone_410'     => $byType['410'] ?? 0,
         'by_type'      => (object) $byType,
