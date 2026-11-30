@@ -20,11 +20,12 @@ document.addEventListener("DOMContentLoaded", () => {
     let activePageFilter = new Set();  // multi-select - a row matches ANY selected page
     let activeAdtypeFilter = null;  // 'Organic' | 'Ads' | null
     let activeLeadtypeFilter = null;  // 'Demo Request' | 'Email Signup' | null (Botphonic only)
+    let activeFormFilter = null;  // Contact Form 7 form title ("lead-form") | null (Healthray only)
     let activeIntlFilter = false;  // true = show only non +91 (outside India) numbers
     let activeBigBedFilter = false;  // true = show only 100+ bed leads (Healthray only)
 
     /* Accordion open state - persisted across re-renders */
-    const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false };
+    const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false, form: false };
 
     /* Period-over-period comparison state (previous equivalent date range). compareRows / compareDupMeta / compareFilteredRows always mirror originalRows / dupMeta / filteredRows so every metric is compared like-for-like under the SAME active filters. */
     let compareRows = null;            // previous-period rows (+92 excluded), or null if not yet loaded/unavailable
@@ -42,23 +43,56 @@ document.addEventListener("DOMContentLoaded", () => {
         if (VALID_DBS.includes(stored)) activeDb = stored;
     } catch (e) { /* ignore */ }
 
+    /* ═══ HEALTHRAY FORMS ═══ Most Healthray forms ask the bed count in "bed_size", but several PPC forms reuse that same
+       field for a different question. Keyed by Contact Form 7 form post ID (the API's "form_id"); a form not listed asks for beds.
+       Add a form here when a new one reuses "bed_size" for something else. */
+    const HR_FORM_ANSWERS = {
+        82182: "Software",    // PPC - Pharmacy: current software (Marg, Excel / paper, new store)
+        82204: "Hospitals",   // PPC - Partner: hospitals already worked with
+        82598: "Lab",         // PPC - Lab: lab type
+        82617: "Doctor",      // PPC - Clinic: doctor / speciality
+        82660: "Scans",       // PPC - Diagnostic centre: scans offered
+    };
+    const HR_PARTNER_FORM = 82204;   // its first version sent the partner type in "speciality" and the hospital count in "bed_size"
+    function hrNormalize(row) {
+        const id = Number(row["form_id"]);
+        if (id === HR_PARTNER_FORM) {
+            if (isEmptyValue(row["partner_type"]) && !isEmptyValue(row["speciality"])) row["partner_type"] = row["speciality"];
+            if (isEmptyValue(row["hospitals_count"]) && !isEmptyValue(row["bed_size"])) row["hospitals_count"] = row["bed_size"];
+            delete row["speciality"];   // not a medical speciality on this form - keep it out of the Speciality column
+            delete row["bed_size"];
+        }
+        /* One readable "Size / Type" answer per lead: "Beds: 31 – 100 beds", "Software: Marg", "Scans: CT or MRI too" ... */
+        const bed = Array.isArray(row["bed_size"]) ? row["bed_size"].join(", ") : String(row["bed_size"] ?? "").trim();
+        if (bed) row["qualifier"] = `${HR_FORM_ANSWERS[id] || "Beds"}: ${bed}`;
+        else if (id === HR_PARTNER_FORM && !isEmptyValue(row["hospitals_count"])) row["qualifier"] = `Hospitals: ${row["hospitals_count"]}`;
+        /* Short page path, same value as the Page Name card ("/ppc/hms-google/", "(home)") */
+        const page = getPageName(row);
+        row["page"] = page === "(unknown)" ? "" : page;
+    }
+    /* The 100+ Beds badge reads bed counts only - never a form that uses "bed_size" for another question */
+    function asksBeds(row) { return !HR_FORM_ANSWERS[Number(row["form_id"])]; }
+
     /* ═══ PER-SITE FIELD PROFILES ═══ Healthray and Botphonic run different Contact Form 7 setups, so the same concept (phone, landing page, paid vs organic) lives under different keys. Every site-specific field name lives here - the rest of the dashboard only asks the profile. */
     const SITE_PROFILES = {
         landing: {
             phoneCol: "your-number",
-            bedCol: "bed_size",     // "101 – 300 beds" / "300+ or a group" get the 100+ Beds highlight
+            bedCol: "bed_size",     // "101 – 300 beds" / "300+ or a group" get the 100+ Beds highlight (bed-count forms only, see asksBeds)
             pageKeys: ["page-name", "handl_url_cf7-264"],
             adsHint: "Ads = rows with a utm_campaign value, or a paid utm_medium (cpc / ppc / paid) or *Ads utm_source even when the campaign placeholder wasn't filled in · Organic = everything else",
             /* A Meta ad whose {{campaign.name}} macro wasn't filled, or a Google Ads click tagged only with source/medium, is still paid. */
             isAds: row => hasUtmCampaign(row) || hasPaidUtm(row),
-            normalize: null,
-            dropCols: [],
-            columnOrder: ["your-name", "bed_size", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time"],
-            defaultShow: ["your-name", "bed_size", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time"],
+            normalize: hrNormalize,
+            formCard: true,          // Form breakdown card + filter
+            /* "qualifier" replaces the raw "bed_size" column (it says which question was answered); form_id is internal */
+            dropCols: ["form_id", "bed_size"],
+            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time", "page", "lead-form"],
+            /* Standard view: Page (last) instead of phone / email (those stay in Full view, Compact view, Columns and the lead popup) */
+            defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time", "page"],
             compactCols: ["your-name", "your-email", "your-number", "submit_time"],
-            colLabels: { bed_size: "Bed Size / Hospitals / Software" },   // the same field also collects the hospitals / software answer
-            mobileFields: ["your-email", "your-number", "bed_size", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "submit_time"],
-            copyFields: ["Your Name", "Your Number", "Your Email", "Your City", "Your Business", "Bed Size / Hospitals / Software", "Speciality", "Page Name", "Utm Campaign", "Utm Source", "Utm Medium", "Submit Time", "User Ip"],
+            colLabels: { qualifier: "Size / Type", page: "Page", "lead-form": "Form", "your-text": "Message" },
+            mobileFields: ["your-email", "your-number", "qualifier", "partner_type", "your-college", "your-role", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "lead-form", "submit_time"],
+            copyFields: ["Your Name", "Your Number", "Your Email", "Your City", "Your Business", "Your Business Other", "Size / Type", "Speciality", "Your Speciality Other", "Your Lab Type", "Partner Type", "Hospitals Count", "Your College", "Your Role", "Message", "Form", "Page Name", "Utm Campaign", "Utm Source", "Utm Medium", "Submit Time", "User Ip"],
             pk92Cols: [["Name", "your-name"], ["Email", "your-email"], ["Phone", "your-number"], ["City", "your-city"], ["Submit Time", "submit_time"]],
             pk92ExportCols: ["your-name", "your-email", "your-number", "your-city", "your-country", "submit_time"],
             leadType: false,
@@ -81,8 +115,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 const page = getPageName(row);
                 row["page"] = page === "(unknown)" ? "" : page;
             },
+            formCard: false,         // Lead Type card already takes the sixth slot
             /* UTM "_cf7" keys are aliased to the plain names by the API, "submit" is folded into "lead-type" - showing them again is just noise. */
-            dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit"],
+            dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit", "form_id"],
             columnOrder: ["your-name", "your-email", "phone", "lead-type", "company-website", "use-case", "employees", "call-minutes", "your-message", "form-url", "page", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
             defaultShow: ["your-name", "your-email", "phone", "lead-type", "use-case", "employees", "form-url", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
             compactCols: ["your-name", "your-email", "phone", "lead-type", "submit_time"],
@@ -110,8 +145,12 @@ document.addEventListener("DOMContentLoaded", () => {
     function siteColumns(cols, rows) {
         const p = site();
         let out = cols.filter(c => !p.dropCols.includes(c));
+        /* Columns added by normalize() - from every row, not just the first, since forms differ (only some have "qualifier") */
         if (p.normalize && rows.length) {
-            Object.keys(rows[0]).forEach(c => { if (!out.includes(c)) out.push(c); });
+            const seen = new Set(out);
+            rows.forEach(r => Object.keys(r).forEach(c => {
+                if (!seen.has(c) && !p.dropCols.includes(c)) { seen.add(c); out.push(c); }
+            }));
         }
         /* The name cell opens the lead detail modal, so keep it even when the range only has nameless (email-only) Botphonic rows */
         if (p.normalize && !out.includes("your-name")) out.unshift("your-name");
@@ -241,8 +280,9 @@ document.addEventListener("DOMContentLoaded", () => {
     function applySiteLayout() {
         const p = site();
         document.getElementById("bc-leadtype").hidden = !p.leadType;
+        document.getElementById("bc-form").hidden = !p.formCard;
         document.getElementById("cardBigBed").hidden = !p.bedCol;
-        document.querySelector(".breakdown-bar").classList.toggle("six", p.leadType);
+        document.querySelector(".breakdown-bar").classList.toggle("six", p.leadType || p.formCard);
         document.querySelector("#bc-adtype .breakdown-hdr-text strong").title = p.adsHint;
     }
     applySiteLayout();
@@ -621,6 +661,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function bedTier(row) {
         const col = site().bedCol;
         if (!col) return null;
+        if (activeDb === "landing" && !asksBeds(row)) return null;   // that form's "bed_size" answers another question
         const v = String(row[col] ?? "");
         if (/group/i.test(v)) return "xl";
         const nums = (v.match(/\d+/g) || []).map(Number);
@@ -833,6 +874,7 @@ document.addEventListener("DOMContentLoaded", () => {
             else if (dimension === "page") key = d.page;
             else if (dimension === "adtype") key = d.adtype;
             else if (dimension === "leadtype") key = row["lead-type"] || "(unknown)";
+            else if (dimension === "form") key = row["lead-form"] || "(unknown)";
             else if (dimension === "utm_campaign") key = d.campaign;
             else if (dimension === "utm_source") key = d.source;
             else key = extractUtmVal(row[dimension], dimension).trim() || "(none)";
@@ -902,7 +944,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     /* ═══ ACTIVE FILTER STATE + UNIFIED FILTERING ═══ One function, shared by the current period AND the comparison period, so both are always filtered identically. */
     function hasActiveFilters(state) {
-        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.intl || state.bigBed);
+        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.form || state.intl || state.bigBed);
     }
 
     function getActiveFilterState() {
@@ -915,6 +957,7 @@ document.addEventListener("DOMContentLoaded", () => {
             page: activePageFilter.size ? new Set(activePageFilter) : null,
             adtype: activeAdtypeFilter,
             leadtype: activeLeadtypeFilter,
+            form: activeFormFilter,
             intl: activeIntlFilter,
             bigBed: activeBigBedFilter,
         };
@@ -954,6 +997,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (state.leadtype) {
             out = out.filter(row => row["lead-type"] === state.leadtype);
+        }
+        if (state.form) {
+            out = out.filter(row => (row["lead-form"] || "(unknown)") === state.form);
         }
         if (state.intl) {
             out = out.filter(row => D(row).intl);
@@ -1053,6 +1099,7 @@ document.addEventListener("DOMContentLoaded", () => {
         refreshBreakdownCard("bc-page", "page", "page", activePageFilter, true);
         refreshBreakdownCard("bc-adtype", "adtype", "adtype", activeAdtypeFilter);
         if (site().leadType) refreshBreakdownCard("bc-leadtype", "leadtype", "leadtype", activeLeadtypeFilter);
+        if (site().formCard) refreshBreakdownCard("bc-form", "form", "form", activeFormFilter);
     }
 
     /* ═══ TODAY CARD ═══ Real leads submitted today vs yesterday up to the same time of day - "are we on pace?". Reads the loaded range plus the comparison period, so it also works on the "Today" quick range (yesterday is then the comparison period). */
@@ -1154,6 +1201,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (filterKey === "page") { if (activePageFilter.has(val)) activePageFilter.delete(val); else activePageFilter.add(val); }
         if (filterKey === "adtype") activeAdtypeFilter = activeAdtypeFilter === val ? null : val;
         if (filterKey === "leadtype") activeLeadtypeFilter = activeLeadtypeFilter === val ? null : val;
+        if (filterKey === "form") activeFormFilter = activeFormFilter === val ? null : val;
 
         updateFilterStrip();
 
@@ -1174,6 +1222,7 @@ document.addEventListener("DOMContentLoaded", () => {
         activePageFilter.forEach(p => chips.push({ label: `Page: ${p}`, onRemove: () => { activePageFilter.delete(p); updateFilterStrip(); applyFilters(); } }));
         if (activeAdtypeFilter) chips.push({ label: `Type: ${activeAdtypeFilter}`, onRemove: () => { activeAdtypeFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeLeadtypeFilter) chips.push({ label: `Lead: ${activeLeadtypeFilter}`, onRemove: () => { activeLeadtypeFilter = null; updateFilterStrip(); applyFilters(); } });
+        if (activeFormFilter) chips.push({ label: `Form: ${activeFormFilter}`, onRemove: () => { activeFormFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeIntlFilter) chips.push({ label: "Outside India", onRemove: () => toggleIntlFilter() });
         if (activeBigBedFilter) chips.push({ label: "100+ Beds", onRemove: () => toggleBigBedFilter() });
 
@@ -1228,6 +1277,7 @@ document.addEventListener("DOMContentLoaded", () => {
         activePageFilter.clear();
         activeAdtypeFilter = null;
         activeLeadtypeFilter = null;
+        activeFormFilter = null;
         activeIntlFilter = false;
         activeBigBedFilter = false;
         ["email", "phone", "time"].forEach(t =>
@@ -1573,7 +1623,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const LEAD_GROUPS = [["contact", "Contact"], ["org", "Organisation"], ["source", "Source & Campaign"], ["meta", "Submission"]];
     function fieldGroup(col) {
         if (/^utm_|url|page|handl|gclid|matchtype|ref$/i.test(col)) return "source";
-        if (/business|bed|speciality|lab|website|company|use-case|employees|minutes|message|text|lead-type/i.test(col)) return "org";
+        if (/business|bed|qualifier|speciality|lab|partner|hospitals|college|role|website|company|use-case|employees|minutes|message|text|lead-type/i.test(col)) return "org";
         if (/name|number|phone|email|city|state|country/i.test(col)) return "contact";
         return "meta";
     }

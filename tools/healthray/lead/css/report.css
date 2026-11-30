@@ -98,6 +98,7 @@
     --date-color:         #059669;
     --page-color:         #d97706;
     --adtype-color:       #db2777;
+    --form-color:         #0891b2;
 }
 
 /* ═══ RESET ═══ */
@@ -322,6 +323,7 @@ body { overflow-x: clip; }
 .breakdown-card.bc-page     { --bc: var(--page-color); }
 .breakdown-card.bc-adtype   { --bc: var(--adtype-color); }
 .breakdown-card.bc-leadtype { --bc: var(--page-color); }
+.breakdown-card.bc-form     { --bc: var(--form-color); }
 .breakdown-card[hidden] { display: none; }
 
 .breakdown-hdr {

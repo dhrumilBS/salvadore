@@ -41,7 +41,7 @@ $toTs   = $to   . ' 23:59:59';
 
 /* ── Safe query using prepared statement ── */
 $stmt = $conn->prepare(
-    "SELECT form_data, created_date 
+    "SELECT form_id, form_data, created_date
      FROM   wp_cf7anyapi_logs
      WHERE  created_date >= ?
        AND  created_date <= ?
@@ -67,6 +67,18 @@ $utmKeyAliases = [
     'utm_medium'   => 'utm_medium_cf7',
 ];
 
+/* Which Contact Form 7 form each lead came from: "form_id" + its admin title as "lead-form" (trashed / renamed forms
+   included, so old leads keep a name). A lookup failure only leaves the title as "Form #ID" - it never breaks the report. */
+$formTitles = [];
+try {
+    $ft = $conn->query("SELECT ID, post_title FROM wp_posts WHERE post_type = 'wpcf7_contact_form'");
+    if ($ft) {
+        while ($f = $ft->fetch_assoc()) $formTitles[(int)$f['ID']] = trim($f['post_title']);
+    }
+} catch (Throwable $e) {
+    error_log('get_report form titles: ' . $e->getMessage());
+}
+
 /* ── Decode rows ── */
 $rows      = [];
 $allColSet = [];          // ordered array - preserves first-seen order
@@ -76,6 +88,9 @@ while ($r = $result->fetch_assoc()) {
     $decoded = json_decode($r['form_data'], true);
     if (!is_array($decoded)) continue;          // skip malformed rows
     $decoded['created_date'] = $r['created_date'];
+    $formId = (int)$r['form_id'];
+    $decoded['form_id']   = $formId;
+    $decoded['lead-form'] = ($formTitles[$formId] ?? '') !== '' ? $formTitles[$formId] : ($formId ? "Form #$formId" : '(unknown)');
 
     foreach ($utmKeyAliases as $plainKey => $altKey) {
         if (!isset($decoded[$plainKey]) && isset($decoded[$altKey])) {

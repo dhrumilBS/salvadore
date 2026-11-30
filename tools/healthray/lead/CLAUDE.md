@@ -291,3 +291,15 @@ The dashboard should operate on a single filtered dataset.
 All metrics—including totals, charts, duplicate calculations, comparisons, percentages, trends, and exports—must be calculated from the currently filtered dataset unless explicitly documented otherwise.
 
 This ensures every KPI remains internally consistent and accurately reflects the user's selected filters.
+## Forms (2026-11-30)
+
+- The API (`../api/get_report.php`) adds `form_id` and `lead-form` (the Contact Form 7 form's title) to every row.
+  Healthray shows them as the **Form** breakdown card / filter and the Form column; `form_id` itself is hidden.
+- Several Healthray PPC forms reuse the `bed_size` field for another question. `HR_FORM_ANSWERS` in `js/report.js`
+  maps those form IDs to what they ask (Software, Hospitals, Lab, Doctor, Scans). `hrNormalize()` turns `bed_size`
+  into the **Size / Type** column (`qualifier`, e.g. "Software: Marg"), and the 100+ Beds badge only reads forms
+  that ask for beds. **When a new form uses `bed_size` for something other than beds, add its form ID there.**
+- PPC - Partner (82204): its first version sent the partner type in `speciality` and the hospital count in
+  `bed_size`; `hrNormalize()` moves them to `partner_type` / `hospitals_count`.
+- Copy-lead text (`copyFields`) and the phone cards (`mobileFields`) list fields by label / key - add new form
+  fields there too.
