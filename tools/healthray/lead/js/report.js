@@ -7,7 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let defaultShowCols = [];
     let filteredRows = [];
     let allRows = [];          // every API row in server order, +92 included - drives the table display only
-    let displayRows = [];      // what the table/cards show: filteredRows + matching +92 rows (highlighted, never counted)
+    let displayRows = [];      // what the table/cards show: filteredRows + matching +92 rows (highlighted, not counted)
     let dupMeta = new Map();   // row -> { email, phone, time, groups } (see analyseDuplicates)
     let visibleCols = new Set();
     const DUP_TYPES = ["email", "phone", "time"];   // the three duplicate checks, in display order
@@ -27,14 +27,14 @@ document.addEventListener("DOMContentLoaded", () => {
     /* Accordion open state - persisted across re-renders */
     const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false, form: false };
 
-    /* Period-over-period comparison state (previous equivalent date range). compareRows / compareDupMeta / compareFilteredRows always mirror originalRows / dupMeta / filteredRows so every metric is compared like-for-like under the SAME active filters. */
+    /* Period-over-period comparison: compare* mirror originalRows / dupMeta / filteredRows under the same filters */
     let compareRows = null;            // previous-period rows (+92 excluded), or null if not yet loaded/unavailable
     let compareDupMeta = new Map();
     let compareFilteredRows = null;    // previous-period rows run through the current filter state
     let compareRequestId = 0;          // guards against stale async responses
     let lastPrevRange = null;          // { from, to } of the last loaded comparison period
 
-    /* Active data source ('landing' = Healthray, 'botphonic' = Botphonic). Kept in its own localStorage key - separate from any other tool's DB/site selection - so switching here never affects other pages. */
+    /* Active data source ('landing' = Healthray, 'botphonic' = Botphonic), in its own localStorage key */
     const DB_KEY = "reportDb";
     const VALID_DBS = ["landing", "botphonic"];
     let activeDb = "landing";
@@ -43,9 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (VALID_DBS.includes(stored)) activeDb = stored;
     } catch (e) { /* ignore */ }
 
-    /* ═══ HEALTHRAY FORMS ═══ Most Healthray forms ask the bed count in "bed_size", but several PPC forms reuse that same
-       field for a different question. Keyed by Contact Form 7 form post ID (the API's "form_id"); a form not listed asks for beds.
-       Add a form here when a new one reuses "bed_size" for something else. */
+    /* ═══ HEALTHRAY FORMS ═══ Form ID → what its "bed_size" field asks (unlisted forms ask for beds) */
     const HR_FORM_ANSWERS = {
         82182: "Software",    // PPC - Pharmacy: current software (Marg, Excel / paper, new store)
         82204: "Hospitals",   // PPC - Partner: hospitals already worked with
@@ -53,7 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
         82617: "Doctor",      // PPC - Clinic: doctor / speciality
         82660: "Scans",       // PPC - Diagnostic centre: scans offered
     };
-    const HR_PARTNER_FORM = 82204;   // its first version sent the partner type in "speciality" and the hospital count in "bed_size"
+    const HR_PARTNER_FORM = 82204;   // v1 sent partner type in "speciality" and hospital count in "bed_size"
     function hrNormalize(row) {
         const id = Number(row["form_id"]);
         if (id === HR_PARTNER_FORM) {
@@ -62,7 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
             delete row["speciality"];   // not a medical speciality on this form - keep it out of the Speciality column
             delete row["bed_size"];
         }
-        /* One readable "Size / Type" answer per lead: "Beds: 31 – 100 beds", "Software: Marg", "Scans: CT or MRI too" ... */
+        /* One "Size / Type" answer per lead, e.g. "Beds: 31 – 100 beds", "Software: Marg" */
         const bed = Array.isArray(row["bed_size"]) ? row["bed_size"].join(", ") : String(row["bed_size"] ?? "").trim();
         if (bed) row["qualifier"] = `${HR_FORM_ANSWERS[id] || "Beds"}: ${bed}`;
         else if (id === HR_PARTNER_FORM && !isEmptyValue(row["hospitals_count"])) row["qualifier"] = `Hospitals: ${row["hospitals_count"]}`;
@@ -70,25 +68,25 @@ document.addEventListener("DOMContentLoaded", () => {
         const page = getPageName(row);
         row["page"] = page === "(unknown)" ? "" : page;
     }
-    /* The 100+ Beds badge reads bed counts only - never a form that uses "bed_size" for another question */
+    /* 100+ Beds reads bed-count forms only */
     function asksBeds(row) { return !HR_FORM_ANSWERS[Number(row["form_id"])]; }
 
-    /* ═══ PER-SITE FIELD PROFILES ═══ Healthray and Botphonic run different Contact Form 7 setups, so the same concept (phone, landing page, paid vs organic) lives under different keys. Every site-specific field name lives here - the rest of the dashboard only asks the profile. */
+    /* ═══ PER-SITE FIELD PROFILES ═══ Every site-specific field name lives here */
     const SITE_PROFILES = {
         landing: {
             phoneCol: "your-number",
-            bedCol: "bed_size",     // "101 – 300 beds" / "300+ or a group" get the 100+ Beds highlight (bed-count forms only, see asksBeds)
+            bedCol: "bed_size",     // these get the 100+ Beds highlight (bed-count forms only)
             pageKeys: ["page-name", "handl_url_cf7-264"],
             adsHint: "Ads = rows with a utm_campaign value, or a paid utm_medium (cpc / ppc / paid) or *Ads utm_source even when the campaign placeholder wasn't filled in · Organic = everything else",
-            /* A Meta ad whose {{campaign.name}} macro wasn't filled, or a Google Ads click tagged only with source/medium, is still paid. */
+            /* Unfilled Meta {{campaign.name}} or source/medium-only Google Ads clicks still count as paid */
             isAds: row => hasUtmCampaign(row) || hasPaidUtm(row),
             normalize: hrNormalize,
             formCard: true,          // Form breakdown card + filter
-            /* "qualifier" replaces the raw "bed_size" column (it says which question was answered); form_id is internal */
+            /* "qualifier" replaces raw "bed_size"; form_id is internal */
             dropCols: ["form_id", "bed_size"],
-            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time", "page", "lead-form"],
-            /* Standard view: Page (last) instead of phone / email (those stay in Full view, Compact view, Columns and the lead popup) */
-            defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "submit_time", "page"],
+            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time", "lead-form"],
+            /* Standard view: Page, then Submit Time; phone / email stay in Full, Compact and the popup */
+            defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
             compactCols: ["your-name", "your-email", "your-number", "submit_time"],
             colLabels: { qualifier: "Size / Type", page: "Page", "lead-form": "Form", "your-text": "Message" },
             mobileFields: ["your-email", "your-number", "qualifier", "partner_type", "your-college", "your-role", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "lead-form", "submit_time"],
@@ -98,25 +96,25 @@ document.addEventListener("DOMContentLoaded", () => {
             leadType: false,
         },
         botphonic: {
-            /* "your-number" is typed without a country code ("86016 95454"); "full_phone" has it ("+918601695454") but is sometimes just "+91". normalize() picks the usable one into a "phone" column. */
+            /* normalize() picks a usable "phone" from "your-number" (no country code) / "full_phone" */
             phoneCol: "phone",
             bedCol: null,           // no bed size on Botphonic forms
             pageKeys: ["full_url", "handl_ref", "handl_url_base_cf7"],
             adsHint: "Ads = Google click id (gclid), a paid utm_medium (cpc / Lead-search) or an *Ads utm_source · Organic = everything else, incl. utm_campaign \"seo\"",
             isAds: row => !!(row["gclid"] || row["gclid_cf7"]) || hasPaidUtm(row),
             normalize: row => {
-                /* Botphonic logs submit_time in UTC (= created_date); Healthray's is already IST. Convert so times, Date Wise and Same Time match. */
+                /* Botphonic submit_time is UTC (Healthray's is IST) - convert to IST */
                 row["submit_time"] = utcToIst(row["submit_time"]);
                 const full = String(row["full_phone"] || "").trim();
                 row["phone"] = full.replace(/\D/g, "").length >= 8 ? full : (row["your-number"] || full || "");
                 row["lead-type"] = (row["your-name"] || row["your-number"] || row["submit"]) ? "Demo Request" : "Email Signup";
-                /* Full submitted-from URL (query string kept), like Healthray's "handl_url_cf7-264": contact form → full_url, footer email form → handl_url_base_cf7 */
+                /* Full submitted-from URL: full_url (contact form) or handl_url_base_cf7 (footer form) */
                 row["form-url"] = row["full_url"] || row["handl_url_base_cf7"] || row["handl_ref"] || "";
                 const page = getPageName(row);
                 row["page"] = page === "(unknown)" ? "" : page;
             },
             formCard: false,         // Lead Type card already takes the sixth slot
-            /* UTM "_cf7" keys are aliased to the plain names by the API, "submit" is folded into "lead-type" - showing them again is just noise. */
+            /* API already aliases UTM "_cf7" keys and folds "submit" into "lead-type" */
             dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit", "form_id"],
             columnOrder: ["your-name", "your-email", "phone", "lead-type", "company-website", "use-case", "employees", "call-minutes", "your-message", "form-url", "page", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
             defaultShow: ["your-name", "your-email", "phone", "lead-type", "use-case", "employees", "form-url", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
@@ -145,14 +143,14 @@ document.addEventListener("DOMContentLoaded", () => {
     function siteColumns(cols, rows) {
         const p = site();
         let out = cols.filter(c => !p.dropCols.includes(c));
-        /* Columns added by normalize() - from every row, not just the first, since forms differ (only some have "qualifier") */
+        /* Columns added by normalize(), from every row (forms differ) */
         if (p.normalize && rows.length) {
             const seen = new Set(out);
             rows.forEach(r => Object.keys(r).forEach(c => {
                 if (!seen.has(c) && !p.dropCols.includes(c)) { seen.add(c); out.push(c); }
             }));
         }
-        /* The name cell opens the lead detail modal, so keep it even when the range only has nameless (email-only) Botphonic rows */
+        /* Keep the name column: it opens the lead modal */
         if (p.normalize && !out.includes("your-name")) out.unshift("your-name");
         if (p.columnOrder) {
             const first = p.columnOrder.filter(c => out.includes(c));
@@ -165,7 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let sortState = { col: null, dir: 1 };  // dir: 1 = asc, -1 = desc
 
     /* ═══ DATE DEFAULTS ═══ */
-    /* Default range = last 3 days. Recomputed on Reset, so a tab left open overnight doesn't reuse yesterday's "today". */
+    /* Default range = last 3 days, recomputed on Reset */
     function setDefaultRange() {
         const today = new Date();
         const fromDate = new Date();
@@ -174,7 +172,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("to").value = fmt(today);
     }
     setDefaultRange();
-    /* Local calendar date (IST on the team's PCs). toISOString() is UTC and shifted ranges back a day. */
+    /* Local (IST) calendar date - toISOString() is UTC */
     function fmt(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
     /* "2026-10-27" → "27 Oct 2026" for display; anything unparseable is shown as-is */
     /* "Today · 2 Nov" / "Yesterday · 1 Nov" / "Sat · 31 Oct" for the Date Wise card */
@@ -297,7 +295,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try { localStorage.setItem(DB_KEY, activeDb); } catch (e) { /* ignore */ }
         setActiveDbButton(activeDb);
 
-        /* Switching source is a full reload of this dashboard's data - the previous DB's rows/comparison must never linger and get mixed in. */
+        /* Switching source fully reloads - never mix two DBs' rows */
         compareRows = null;
         compareDupMeta = new Map();
         compareFilteredRows = null;
@@ -325,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let searchTimer;
     tableSearch.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(applyFilters, 150); });
 
-    /* Search shortcut - "/" (when not already typing in a field) or Ctrl/Cmd+K, like Slack. Esc clears and leaves the box. */
+    /* Search shortcut: "/" or Ctrl/Cmd+K; Esc clears */
     document.addEventListener("keydown", e => {
         const typing = e.target.closest("input, textarea, select, [contenteditable]");
         const isCtrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
@@ -364,7 +362,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function setActivePreset(activeBtn) {
         presetBtns.forEach(b => b.classList.toggle("active", b === activeBtn));
     }
-    /* Date button label - "Today · 2 Nov 2026" for a preset, just the range for custom dates. Set from refreshStats so it follows the LOADED data, not dates still being typed. */
+    /* Date button label, set from refreshStats so it follows the loaded data */
     function updateDateToggle() {
         const from = document.getElementById("from").value, to = document.getElementById("to").value;
         const active = [...presetBtns].find(b => b.classList.contains("active"));
@@ -380,7 +378,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("cardBigBed").addEventListener("click", toggleBigBedFilter);
     document.getElementById("clearDupFilter").addEventListener("click", () => { clearAllFilters(); applyFilters(); });
 
-    /* +92 (Pakistan/test) data lives in its own panel, entirely separate from the dup OR-filter set - it's a data-quality segregation, not a lead filter. */
+    /* +92 (Pakistan/test) has its own panel, separate from the dup filters */
     document.getElementById("cardDupPk92").addEventListener("click", () => {
         document.getElementById("pk92Panel").classList.toggle("open");
     });
@@ -388,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("pk92Panel").classList.remove("open");
     });
 
-    /* ═══ COMPARISON DELTA - click to expand full details ═══ (primary metric stays a plain percentage; date range + previous-period count live in this secondary panel) */
+    /* ═══ COMPARISON DELTA ═══ Click to expand details */
     document.getElementById("statTotalDelta").addEventListener("click", () => {
         document.getElementById("statTotalDeltaDetail").classList.toggle("open");
     });
@@ -442,13 +440,13 @@ document.addEventListener("DOMContentLoaded", () => {
     /* INITIAL LOAD */
     loadData();
 
-    /* Status pill - data-state drives the coloured dot (live / loading / truncated / error) */
+    /* Status pill: data-state drives the dot (live / loading / truncated / error) */
     function setStatus(state, label) {
         statusBadge.dataset.state = state;
         document.getElementById("statusText").textContent = label;
     }
 
-    /* "Updated x min ago" next to the refresh button - so nobody acts on a stale tab without knowing it */
+    /* "Updated x min ago" next to refresh */
     let lastLoadedAt = null;
     const lastUpdatedEl = document.getElementById("lastUpdated");
     function updateLastUpdated() {
@@ -457,7 +455,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("refreshBtn").addEventListener("click", loadData);
 
     /* FETCH */
-    /* Only the newest request may render: rapid preset / refresh / DB clicks used to let an older, slower response land last */
+    /* Only the newest request may render */
     async function loadData() {
         const mySeq = ++loadSeq;
         compareRequestId++;                       // a comparison still in flight belongs to the old range / DB
@@ -497,7 +495,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             if (mySeq !== loadSeq) return;        // superseded (incl. aborted) - the newer request owns the UI
             console.error(err);
-            /* The cards still hold the previous range - keep them dimmed and locked so nobody reads them as the new dates */
+            /* Keep the previous range's cards dimmed and locked */
             pageEl.classList.remove("is-loading");
             pageEl.classList.add("is-stale");
             showLoadError(err.message);
@@ -511,7 +509,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    /* Parse a get_report.php response. A PHP warning / plain-text die() / proxy error page used to surface as "Unexpected token '<'". */
+    /* Parse get_report.php; PHP warnings / proxy pages become a readable error */
     async function readJson(res) {
         const text = await res.text();
         try {
@@ -531,7 +529,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     document.getElementById("loadErrorRetry").addEventListener("click", loadData);
 
-    /* ═══ PERIOD-OVER-PERIOD COMPARISON ═══ Fetches the immediately preceding period of equal length (e.g. this week vs last week). Every active filter (search, dup flags, source, campaign, date, page, adtype) is re-applied to the previous period identically, so every metric - totals, dup counts, breakdown items - compares like-for-like. */
+    /* ═══ PERIOD-OVER-PERIOD COMPARISON ═══ Previous equal-length period, same filters */
     function getPreviousRange(fromStr, toStr) {
         const from = new Date(fromStr + "T00:00:00");
         const to = new Date(toStr + "T00:00:00");
@@ -570,7 +568,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const rawRows = await fetchRows(prevRange.from, prevRange.to);
             if (myRequestId !== compareRequestId) return; // a newer request superseded this one
-            /* +92 test data is excluded from the previous period too, same as the current one */
+            /* +92 test data is excluded from the previous period too */
             compareRows = normalizeRows(rawRows).filter(r => !isTestLead(r));
             compareDupMeta = analyseDuplicates(compareRows);
         } catch (err) {
@@ -595,7 +593,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    /* Primary metric is percentage-only (e.g. "▼ -63%"); full detail (date range + previous count) goes in the tooltip and, for the two headline KPIs, an expandable detail panel below the metric. */
+    /* Delta shows % only; details go in the tooltip / expandable panel */
     function setDeltaText(el, cur, prev, prevRange, detailEl) {
         if (!el) return;
         if (prev == null || !prevRange) {
@@ -626,7 +624,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    /* Small "vs previous period" badge for breakdown rows - prevMap is already built from compareFilteredRows, so it's scoped by every other active filter exactly like the current-side count is. */
+    /* "vs previous" badge for breakdown rows (prevMap is already filter-scoped) */
     function buildDeltaBadge(prevMap, value, count) {
         if (!prevMap) return "";
         const prev = prevMap[value] || 0;
@@ -638,26 +636,26 @@ document.addEventListener("DOMContentLoaded", () => {
         return `<span class="bi-delta ${cls}" title="Previous period: ${prev}">${arrow}${pct > 0 ? "+" : ""}${pct}%</span>`;
     }
 
-    /* ═══ +92 / PAKISTAN-TEST DETECTION ═══ Numbers beginning with +92 / 0092 are data-entry/testing records - detected once, then fully removed from originalRows (and everything derived from it: dedup, breakdowns, comparison, KPIs) and rendered separately in their own panel. */
+    /* ═══ +92 / PAKISTAN-TEST DETECTION ═══ Removed from all analytics, shown in its own panel */
     function isPk92Number(v) {
         if (v == null || v === "") return false;
         const cleaned = String(v).trim().replace(/[\s\-().]/g, "");
         return /^(\+92|0092)/.test(cleaned);
     }
-    /* Pakistan / Test = +92 number, an internal @bigscal.com email, or "test" as a word in the name */
+    /* Pakistan / Test = +92 number, @bigscal.com email, or "test" in the name */
     function isTestLead(row) {
         if (isPk92Number(getPhone(row))) return true;
         if (/@bigscal\.com\s*$/i.test(String(row["your-email"] ?? ""))) return true;
         return /\btest\b/i.test(String(row["your-name"] ?? ""));
     }
 
-    /* "Outside India" filter - numbers NOT beginning with +91 / 0091. Unlike +92, these rows are NOT excluded from analytics - this is just a lens on the existing dataset, same as the Source/Campaign filters. */
+    /* "Outside India" = not +91 / 0091; a filter lens, still counted in analytics */
     function isNonIndiaNumber(v) {
         const k = phoneKey(v);
         return k != null && !k.startsWith("91");
     }
 
-    /* 100+ beds - "101 – 300 beds" ("lg") or "300+ or a group" ("xl"). Read off the numbers in the label or the word "group", so a reworded option such as "101-300" or "Hospital group" still matches. Healthray only. */
+    /* 100+ beds = "101 – 300" or "300+ / group", matched loosely. Healthray only */
     function bedTier(row) {
         const col = site().bedCol;
         if (!col) return null;
@@ -681,10 +679,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return `<span class="bigbed-badge ${tier}" title="High-value lead · ${esc(rawValue(site().bedCol, row))}"><span class="bb-ico" aria-hidden="true">${t.icon}</span>${t.label}</span>`;
     }
 
-    /* DUPLICATE ANALYSIS - rows passed in never include +92 rows, so no exclusion logic is needed here. Besides the email / phone / time flags, each flagged row keeps its group (meta.groups[type]): every row sharing that value, oldest first, the row itself included. The groups drive the "(3)" counts, the "also …" times and the duplicates list in the lead modal. */
-    /* ═══ PER-ROW CACHE ═══ The values every filter pass, breakdown and search reads - computed once per row instead of
-       on every click / keystroke (extractUtmVal and getPageName parse a URL each time). Keyed by the row object in a
-       WeakMap: a new load brings new row objects, so nothing can go stale. */
+    /* DUPLICATE ANALYSIS - email / phone / time flags plus each row's group (oldest first) */
+    /* ═══ PER-ROW CACHE ═══ Values filters/search read, computed once per row (WeakMap) */
     const derivedCache = new WeakMap();
     function D(row) {
         let d = derivedCache.get(row);
@@ -703,7 +699,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         return d;
     }
-    /* Every value of the row, lower-cased, in one string (\u0001 between values, so a search never matches across two fields) */
+    /* All values lower-cased, \u0001-separated so search never spans two fields */
     function haystack(row) {
         const d = D(row);
         if (d.hay === null) d.hay = Object.values(row).map(v => String(v ?? "").toLowerCase()).join("\u0001");
@@ -713,9 +709,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let allRowIndex = new Map();
     function rowIndex(row) { const i = allRowIndex.get(row); return i === undefined ? -1 : i; }
 
-    /* Unique people in a set of submissions: rows that share an email OR a phone number (phoneKey, so +91 / 0 / bare
-       10-digit forms match) are one person - chains included (A=B by email, B=C by phone → one person). The same submit
-       time alone doesn't make two rows the same person. Union-find, O(n). */
+    /* Unique people: rows sharing an email or phone (chains included) = one person. Union-find */
     function countUniquePeople(rows) {
         const parent = rows.map((_, i) => i);
         const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
@@ -770,12 +764,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const x = da ? da.getTime() : Infinity, y = db ? db.getTime() : Infinity;
         return x === y ? 0 : x < y ? -1 : 1;
     }
-    /* This row's group for one check (oldest first, the row itself included) - [] when it isn't a duplicate of that kind */
+    /* This row's group for one check, oldest first; [] if not a duplicate */
     function dupGroup(row, type) {
         const m = dupMeta.get(row);
         return (m && m.groups[type]) || [];
     }
-    /* Every row sharing the email, phone OR exact submit time with this one, oldest first, the row itself included - [] for a lead without duplicates */
+    /* Rows sharing email, phone or exact time with this one, oldest first; [] if none */
     function dupFamily(row) {
         const m = dupMeta.get(row);
         if (!m) return [];
@@ -786,7 +780,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const DUP_WHAT = { email: "email", phone: "phone number", time: "submit time" };
     const DUP_MATCH_LABEL = { email: "Same email", phone: "Same phone", time: "Same time" };
-    /* "DUP (3) ›" - a button that opens the lead with its duplicates list. (3) = submissions sharing this email / phone / time in the selected dates, this one included; the tooltip lists them all. */
+    /* "DUP (3) ›" button: opens the lead with its duplicates list */
     function dupTagHtml(row, type, group) {
         const lines = group.map((r, i) => {
             const label = type === "time" ? (r["your-name"] || r["your-email"] || "(no name)") : whenFull(r);
@@ -795,7 +789,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const tip = `Same ${DUP_WHAT[type]} - ${group.length} submissions in the selected dates:\n${lines.join("\n")}\nClick to open and compare them`;
         return `<button type="button" class="dup-tag ${type}" data-dup-row="${rowIndex(row)}" title="${esc(tip)}">${type === "time" ? "same" : "dup"} (${group.length})<span class="dup-go" aria-hidden="true">›</span></button>`;
     }
-    /* "also 12 Nov 09:10 · Yesterday 18:04" - when the other submissions with this email / phone came in */
+    /* "also 12 Nov 09:10 · Yesterday 18:04" - when the other submissions came in */
     function dupAlsoHtml(row, group) {
         const others = group.filter(r => r !== row);
         if (!others.length) return "";
@@ -804,7 +798,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function whenShort(row) { const p = submitTimeParts(row["submit_time"]); return p ? p.short : (row["submit_time"] || "unknown time"); }
     function whenFull(row) { const p = submitTimeParts(row["submit_time"]); return p ? p.abs : (row["submit_time"] || "unknown time"); }
     /* Digits only, so "+44 7828 735346" and "+447828735346" count as the same number */
-    /* Also canonicalises Indian numbers, so "+91 98765 43210", "098765 43210" and "9876543210" count as one number (a bare 10-digit number is treated as +91, like the WhatsApp action) */
+    /* Canonicalise Indian numbers: +91 / 0 / bare 10 digits = one number */
     function phoneKey(v) {
         const raw = String(v ?? "").trim();
         let d = raw.replace(/\D/g, "");
@@ -818,7 +812,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function norm(v) { return (v == null || v === "") ? null : String(v).trim().toLowerCase(); }
 
-    /* BREAKDOWN HELPERS extractUtmVal - resolve UTM param from raw column value getRowDate - extract YYYY-MM-DD from a row's time fields */
+    /* BREAKDOWN HELPERS */
     function extractUtmVal(raw, colName) {
         if (raw == null || raw === "") return "";
         try {
@@ -835,7 +829,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return m ? m[0] : String(t).slice(0, 10) || "(unknown)";
     }
 
-    /* Page the form was submitted from - shown as the URL path (e.g. "/emr-software/"). Healthray logs this as "page-name"/"handl_url_cf7-264"; Botphonic's CF7 setup has no equivalent of those two keys at all, so without a fallback this always reads "(unknown)" for Botphonic even though the same URL is captured under "handl_url_base_cf7" (or "full_url" on a different form variant). */
+    /* Page path the form was submitted from (site-specific keys, with fallbacks) */
     function getPageName(row) {
         const key = site().pageKeys.find(k => row[k]);
         const raw = key ? row[key] : "";
@@ -846,7 +840,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch { return String(raw); }
     }
 
-    /* Organic vs Ads - driven purely by utm_campaign. A row with a real utm_campaign value counts as "Ads"; a row with no campaign (empty, or a tracking placeholder that was never filled in such as "(not set)", "undefined", "{campaign}") counts as "Organic". The value is resolved the same way as the UTM Campaign widget (extractUtmVal), so both widgets always agree. */
+    /* Organic vs Ads by utm_campaign (resolved like the UTM Campaign card) */
     const EMPTY_CAMPAIGN_VALUES = new Set(["", "(none)", "(not set)", "not set", "(direct)", "none", "null", "undefined", "-", "n/a", "na"]);
     function hasUtmCampaign(row) {
         const val = extractUtmVal(row["utm_campaign"], "utm_campaign").trim().toLowerCase();
@@ -854,7 +848,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (/^\{.*\}$/.test(val)) return false;   // unreplaced macro, e.g. {campaign}
         return true;
     }
-    /* Paid click by its UTM tags alone: a paid utm_medium (cpc / ppc / paid / lead-search) or an ad-network utm_source (GoogleAds, FacebookAds, adwords). */
+    /* Paid by UTM alone: paid utm_medium or an ad-network utm_source */
     function hasPaidUtm(row) {
         const medium = extractUtmVal(row["utm_medium"], "utm_medium").toLowerCase();
         const source = extractUtmVal(row["utm_source"], "utm_source").toLowerCase();
@@ -901,7 +895,7 @@ document.addEventListener("DOMContentLoaded", () => {
         allRowIndex = new Map(allRows.map((r, i) => [r, i]));
         allColumns = siteColumns(data.allColumns || [], allRows);
 
-        /* Split off +92 (Pakistan/test) rows FIRST - everything downstream (dedup, breakdowns, KPIs, comparisons) only ever sees originalRows. */
+        /* Split off +92 rows first - everything downstream sees originalRows only */
         pk92Rows = allRows.filter(r => isTestLead(r));
         originalRows = allRows.filter(r => !isTestLead(r));
 
@@ -920,7 +914,7 @@ document.addEventListener("DOMContentLoaded", () => {
         updatePagination();
     }
 
-    /* ═══ +92 / PAKISTAN-TEST PANEL ═══ Its own section, entirely outside the filtered dataset - never counted in totals, dup counts, breakdowns or comparisons. */
+    /* ═══ +92 / PAKISTAN-TEST PANEL ═══ Never counted anywhere */
     function renderPk92Panel() {
         document.getElementById("statDupPk92").textContent = pk92Rows.length;
         document.getElementById("pk92PanelCount").textContent =
@@ -942,7 +936,7 @@ document.addEventListener("DOMContentLoaded", () => {
             `</tbody></table>`;
     }
 
-    /* ═══ ACTIVE FILTER STATE + UNIFIED FILTERING ═══ One function, shared by the current period AND the comparison period, so both are always filtered identically. */
+    /* ═══ ACTIVE FILTER STATE + UNIFIED FILTERING ═══ Same filter for both periods */
     function hasActiveFilters(state) {
         return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.form || state.intl || state.bigBed);
     }
@@ -963,7 +957,7 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
-    /* Applies every filter in `state` to `rows`, using `meta` (a dupMeta-shaped map keyed by index into `rows`) for the dup conditions. Works for either (originalRows, dupMeta) or (compareRows, compareDupMeta). */
+    /* Apply every filter in `state` to `rows`; `meta` holds the dup flags */
     function computeFilteredRows(rows, meta, state) {
         let out = [...rows];
 
@@ -1010,7 +1004,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return out;
     }
 
-    /* ═══ REFRESH STATS ═══ Called after EVERY filter change and after every comparison load so every KPI, dup count, and breakdown card - current AND previous period - always reflects the same active filters. */
+    /* ═══ REFRESH STATS ═══ After every filter change / comparison load */
     function refreshStats() {
         const fromVal = document.getElementById("from").value;
         const toVal = document.getElementById("to").value;
@@ -1029,7 +1023,7 @@ document.addEventListener("DOMContentLoaded", () => {
         refreshTodayCard();
         document.getElementById("tableHdrCount").textContent = filteredRows.length;
 
-        /* Dup counts scoped by every OTHER active filter (source/campaign/date/ page/adtype/search) but not by the dup toggles themselves - e.g. Source=Ads narrows "Dup. Email" down to Ads-only duplicates. */
+        /* Dup counts use every other filter, not the dup toggles */
         const nonDupState = { ...state, dupFilters: new Set() };
         const scopedRows = computeFilteredRows(originalRows, dupMeta, nonDupState);
         const dupEmailCount = scopedRows.filter(row => dupMeta.get(row)?.email).length;
@@ -1043,13 +1037,13 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("statDupAny").textContent = dupAnyCount;
         document.getElementById("dupDdToggle").classList.toggle("has-dups", dupAnyCount > 0);
 
-        /* Outside India count scoped by every OTHER active filter, same pattern as the dup counts above - so e.g. Source=Ads narrows it to Ads-only. */
+        /* Outside India count: every other filter applies */
         const nonIntlState = { ...state, intl: false };
         const scopedForIntl = computeFilteredRows(originalRows, dupMeta, nonIntlState);
         const intlCount = scopedForIntl.filter(row => D(row).intl).length;
         document.getElementById("statOutsideIndia").textContent = intlCount;
 
-        /* 100+ Beds count - same "every OTHER filter" scoping as Outside India */
+        /* 100+ Beds count: same scoping as Outside India */
         const nonBigBedState = { ...state, bigBed: false };
         const bigBedRows = computeFilteredRows(originalRows, dupMeta, nonBigBedState).filter(isBigBedLead);
         const bigBedCount = bigBedRows.length;
@@ -1092,7 +1086,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
 
-        /* Breakdown cards - ALWAYS computed from filteredRows/compareFilteredRows so counts (current AND previous) update reactively with every filter. */
+        /* Breakdown cards from filteredRows / compareFilteredRows */
         refreshBreakdownCard("bc-campaign", "utm_campaign", "campaign", activeCampaignFilter);
         refreshBreakdownCard("bc-source", "utm_source", "source", activeSourceFilter);
         refreshBreakdownCard("bc-date", "date", "date", activeDateFilter);
@@ -1102,7 +1096,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (site().formCard) refreshBreakdownCard("bc-form", "form", "form", activeFormFilter);
     }
 
-    /* ═══ TODAY CARD ═══ Real leads submitted today vs yesterday up to the same time of day - "are we on pace?". Reads the loaded range plus the comparison period, so it also works on the "Today" quick range (yesterday is then the comparison period). */
+    /* ═══ TODAY CARD ═══ Today vs yesterday up to the same time */
     function refreshTodayCard() {
         const valEl = document.getElementById("statToday");
         const deltaEl = document.getElementById("statTodayDelta");
@@ -1140,8 +1134,8 @@ document.addEventListener("DOMContentLoaded", () => {
         hintEl.textContent = `${yCount} by this time yesterday`;
     }
 
-    /* ═══ REFRESH BREAKDOWN CARD ═══ Re-renders list items from current filteredRows, with a vs-previous-period delta per item built from compareFilteredRows (already scoped by every other active filter). */
-    /* multi = multi-select card (activeVal is a Set). Its counts ignore its OWN filter (every other filter still applies), otherwise picking one page would hide all the others and you could never pick a second. */
+    /* ═══ REFRESH BREAKDOWN CARD ═══ Items + vs-previous delta */
+    /* multi: counts ignore the card's own filter, so several can be picked */
     function refreshBreakdownCard(cardId, dimension, filterKey, activeVal, multi = false) {
         const card = document.getElementById(cardId);
         const list = card.querySelector(".breakdown-list");
@@ -1168,7 +1162,7 @@ document.addEventListener("DOMContentLoaded", () => {
         list.innerHTML = items.map(({ value, count }) => {
             const isNone = value === "(none)" || value === "(unknown)";
             const isAct = multi ? activeVal.has(value) : value === activeVal;
-            /* Dates never repeat between periods, so a per-day delta is always "new" - show a volume bar instead */
+            /* Dates never repeat between periods - show a volume bar, not a delta */
             const deltaHtml = isDate
                 ? `<span class="bi-bar" aria-hidden="true"><i style="width:${Math.round(count / maxCount * 100)}%"></i></span>`
                 : buildDeltaBadge(prevMap, value, count);
@@ -1205,7 +1199,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         updateFilterStrip();
 
-        /* Apply all filters → this rebuilds filteredRows, then refreshes all cards */
+        /* Rebuild filteredRows, then refresh all cards */
         applyFilters();
     }
 
@@ -1213,7 +1207,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const dupLabels = { email: "Dup Email", phone: "Dup Phone", time: "Same Time" };
 
     function updateFilterStrip() {
-        /* Each chip carries its own removal handler so filters can be cleared individually without disturbing the others or the date range. */
+        /* Each chip removes only its own filter */
         const chips = [];
         activeDupFilters.forEach(t => chips.push({ label: dupLabels[t], onRemove: () => toggleDupFilter(t) }));
         if (activeCampaignFilter) chips.push({ label: `Campaign: ${activeCampaignFilter}`, onRemove: () => { activeCampaignFilter = null; updateFilterStrip(); applyFilters(); } });
@@ -1241,7 +1235,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    /* ═══ DUP FILTER TOGGLE ═══ Email / Phone / Same-Time can all be active together - a row matching ANY active condition is shown (OR logic). */
+    /* ═══ DUP FILTER TOGGLE ═══ Email / Phone / Same Time combine with OR */
     function toggleDupFilter(type) {
         if (activeDupFilters.has(type)) activeDupFilters.delete(type);
         else activeDupFilters.add(type);
@@ -1253,7 +1247,7 @@ document.addEventListener("DOMContentLoaded", () => {
         applyFilters();
     }
 
-    /* Outside-India toggle - a plain AND filter (like source/adtype), not part of the dup OR-set, since it's a country lens, not a duplicate flag. */
+    /* Outside India: plain AND filter, not part of the dup OR-set */
     function toggleIntlFilter() {
         activeIntlFilter = !activeIntlFilter;
         document.getElementById("cardOutsideIndia").classList.toggle("active-filter", activeIntlFilter);
@@ -1291,7 +1285,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-    /* ═══ APPLY ALL FILTERS ═══ Rebuilds filteredRows AND compareFilteredRows from the exact same filter state, so the comparison never drifts from whatever the user is currently looking at. */
+    /* ═══ APPLY ALL FILTERS ═══ Same state for current and previous period */
     function applyFilters() {
         const state = getActiveFilterState();
         filteredRows = sortRows(computeFilteredRows(originalRows, dupMeta, state));
@@ -1320,7 +1314,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /* ═══ APPLY VISIBILITY ═══ */
-    /* Up to WIDE_COL_LIMIT visible columns the table is squeezed to fit the card (no horizontal scroll). Beyond that (e.g. the "Full" preset) squeezing makes columns unreadable, so switch to natural widths + horizontal scroll with the first column pinned. */
+    /* Up to WIDE_COL_LIMIT columns fit the card; more → natural widths + horizontal scroll */
     const WIDE_COL_LIMIT = 11;
     function updateTableMode() {
         const wide = getVisibleCols().length > WIDE_COL_LIMIT;
@@ -1329,7 +1323,7 @@ document.addEventListener("DOMContentLoaded", () => {
         mainTable.closest(".table-wrap").classList.toggle("wide", wide);
     }
 
-    /* Highlight the preset whose column set matches what's on screen - none when pills were toggled by hand */
+    /* Highlight the preset matching the visible columns */
     function updateActivePreset() {
         const compactCols = site().compactCols.filter(c => allColumns.includes(c));
         const presets = {
@@ -1384,7 +1378,7 @@ document.addEventListener("DOMContentLoaded", () => {
         renderBody();
     }
 
-    /* Generic sort: numeric compare when both sides parse as numbers, otherwise a case-insensitive string compare (works fine for the ISO-like submit_time format too). */
+    /* Numeric compare when both parse as numbers, else case-insensitive text */
     const collator = new Intl.Collator(undefined, { sensitivity: "base" });
     function sortRows(rows) {
         if (!sortState.col) return rows;
@@ -1400,7 +1394,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /* ═══ RENDER BODY ═══ */
-    /* +92 rows are shown inline with every other lead (so teammates can find their own test/SEO submissions), in their natural server order, but only highlighted - they never enter filteredRows, so no KPI counts them. */
+    /* +92 rows show inline, highlighted, but never counted */
     function buildDisplayRows() {
         const pkShown = new Set(computeFilteredRows(pk92Rows, new Map(), getActiveFilterState()));
         const counted = new Set(filteredRows);
@@ -1423,11 +1417,7 @@ document.addEventListener("DOMContentLoaded", () => {
         appendRows();
     }
 
-    /* ═══ PROGRESSIVE RENDERING ═══ Building every row at once froze the page for seconds on long ranges (3 months ≈ 4,900
-       rows x 20 columns). Rows go in RENDER_CHUNK at a time: the next chunk is added when the table (desktop) or the page
-       (cards) is scrolled near the end, or from the "Show more" bar. Only the layout on screen is built - the table on
-       desktop, the cards below 1100px - and switching layout rebuilds. Filters, counts, exports and the lead modal's
-       ← → all work on displayRows, never on what's in the DOM. */
+    /* ═══ PROGRESSIVE RENDERING ═══ RENDER_CHUNK rows at a time, more on scroll or "Show more" */
     function appendRows() {
         if (renderedCount >= displayRows.length) return;
         const next = displayRows.slice(renderedCount, renderedCount + RENDER_CHUNK);
@@ -1455,7 +1445,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const isBedCol = col === site().bedCol;
 
             let cellDupCls = "", dupTag = "", cellHtml = null;
-            /* Duplicate email / phone: the value on the first line, the "DUP (3)" button + when the other submissions came in on the second */
+            /* Duplicate email / phone: value on line 1, "DUP (3)" + other times on line 2 */
             const dupType = isEmailCol && dup.email ? "email" : isPhoneCol && dup.phone ? "phone" : null;
             if (dupType) {
                 const group = dup.groups[dupType];
@@ -1464,10 +1454,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             if (isTimeCol && dup.time) { cellDupCls = "dup-cell-time"; dupTag = dupTagHtml(row, "time", dup.groups.time); }
             if (isBedCol && bigBed) { cellDupCls = "bigbed-cell"; cellHtml = `<span class="bed-pill ${bigBed}">${esc(rawValue(col, row))}</span>`; }
-            /* The bed-size field also collects billing-software answers ("Marg") - tag those so they aren't read as a size */
+            /* bed_size also holds billing-software answers ("Marg") - tag them */
             if (isBedCol && !bigBed && isSoftwareAnswer(rawValue(col, row))) cellHtml = `${esc(rawValue(col, row))}<span class="soft-tag">Software</span>`;
-            /* Flag the lead on the name too - CSS shows this badge only while the Bed Size column is hidden (it'd repeat the pill otherwise) */
-            /* name + badge share one flex row: a long name ellipsises, the badge never gets clipped */
+            /* Name badge - CSS shows it only while the Bed Size column is hidden */
+            /* Name + badge in one flex row: name ellipsises, badge never clips */
             if (isName && bigBed) cellHtml = `<span class="nm-wrap">${formatCell(col, row[col])}${bigBedBadge(bigBed, row)}</span>`;
             if (isPhoneCol && isPk) { cellDupCls = "dup-cell-pk92"; dupTag = `<span class="dup-tag pk92" title="Pakistan / Test - not counted in totals or analytics">PK/Test</span>`; }
 
@@ -1479,7 +1469,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return `<tr class="${rowCls}">${cells}</tr>`;
     }
 
-    /* ═══ MOBILE CARD-PER-ROW VIEW (<768px) ═══ Same filteredRows/dupMeta as the table - CSS decides which of the two is visible at the current viewport width. */
+    /* ═══ MOBILE CARD-PER-ROW VIEW ═══ Same data as the table; CSS picks which shows */
 
     function cardHtml(row) {
         const rowIdx = rowIndex(row);
@@ -1508,12 +1498,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     moreBtn.addEventListener("click", appendRows);
-    /* Desktop: the table scrolls inside .table-wrap - add the next chunk before its end is reached */
+    /* Desktop: add the next chunk before the table's end */
     const tableWrapEl = mainTable.closest(".table-wrap");
     tableWrapEl.addEventListener("scroll", () => {
         if (!cardsMq.matches && tableWrapEl.scrollTop + tableWrapEl.clientHeight > tableWrapEl.scrollHeight - 600) appendRows();
     }, { passive: true });
-    /* Cards: the page itself scrolls - add the next chunk when the "Show more" bar comes near the screen */
+    /* Cards: add the next chunk when "Show more" nears the screen */
     new IntersectionObserver(entries => {
         if (cardsMq.matches && entries.some(en => en.isIntersecting)) appendRows();
     }, { rootMargin: "600px 0px" }).observe(moreBar);
@@ -1528,13 +1518,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (row) openLeadModal(row);
     });
 
-    /* ═══ LEAD DETAIL MODAL ═══ Click a lead's name → show ALL fields for that lead. */
+    /* ═══ LEAD DETAIL MODAL ═══ */
     const leadModal = document.getElementById("leadModal");
     const leadModalBox = leadModal.querySelector(".modal");
     const leadModalBody = document.getElementById("leadModalBody");
     const leadModalSub = document.getElementById("leadModalSub");
 
-    /* "DUP (3)" buttons in the table and the cards → that lead's details, with its duplicates list highlighted */
+    /* "DUP (3)" buttons → lead details with duplicates highlighted */
     function openFromDupTag(e) {
         const btn = e.target.closest("[data-dup-row]");
         if (!btn) return false;
@@ -1584,8 +1574,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    // Only these fields are shared, in this order. Matched by display label so
-    // "your-name" / "your_name" style keys both resolve.
+    // Shared fields in order, matched by label (so your-name / your_name both work)
 
     // Plain "Label: value" lines (empty fields skipped) - pastes cleanly into Teams and Slack.
     function leadToText(row) {
@@ -1605,7 +1594,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return Promise.resolve(legacyCopy(text));
     }
 
-    // Fallback for non-HTTPS access (e.g. opened via LAN IP), where navigator.clipboard is unavailable.
+    // Fallback when navigator.clipboard is unavailable (plain HTTP / LAN IP)
     function legacyCopy(text) {
         const ta = document.createElement("textarea");
         ta.value = text;
@@ -1619,7 +1608,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return ok;
     }
 
-    /* Fields are grouped by what they are about; checked in this order so "page-name" lands in Source, not Contact */
+    /* Field groups, checked in order ("page-name" → Source, not Contact) */
     const LEAD_GROUPS = [["contact", "Contact"], ["org", "Organisation"], ["source", "Source & Campaign"], ["meta", "Submission"]];
     function fieldGroup(col) {
         if (/^utm_|url|page|handl|gclid|matchtype|ref$/i.test(col)) return "source";
@@ -1629,12 +1618,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     let showEmptyFields = false;
 
-    /* Gmail compose in a new tab - mailto: does nothing on PCs without a desktop mail app */
+    /* Gmail compose - mailto: fails without a desktop mail app */
     function gmailCompose(to) { return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(String(to).trim())}`; }
 
     function isEmptyValue(v) { return v == null || v === "" || (Array.isArray(v) && v.length === 0); }
 
-    /* Modal-only value rendering: email / phone / URLs become links, the rest uses the table formatter */
+    /* Modal values: email / phone / URLs become links */
     function leadValueHtml(col, row) {
         const v = row[col];
         if (isEmptyValue(v)) return formatValue(col, v);
@@ -1645,7 +1634,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (col === site().bedCol && isSoftwareAnswer(str)) return `${esc(str)}<span class="soft-tag">Software</span>`;
         if (col === "submit_time") return formatSubmitTime(str) || esc(str);
         if (/^https?:\/\//i.test(str)) {
-            /* show host + path only - the query string is just tracking noise (its UTM values are listed separately); full URL stays in href/title */
+            /* Show host + path only; full URL stays in href/title */
             const m = str.match(/^https?:\/\/(?:www\.)?([^/?#]+)([^?#]*)([?#].*)?$/i);
             const label = m ? m[1] + (m[2] || "/") + (m[3] ? " …" : "") : str;
             return `<a href="${esc(str)}" target="_blank" rel="noopener" title="${esc(str)}">${esc(label)}</a>`;
@@ -1659,7 +1648,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return ((words[0] || "?")[0] + (words.length > 1 ? words[1][0] : "")).toUpperCase();
     }
 
-    /* One-click contact actions - WhatsApp needs a country code, so a bare 10-digit number is treated as +91 */
+    /* Contact actions; WhatsApp treats a bare 10-digit number as +91 */
     function leadActionsHtml(row) {
         const phone = String(getPhone(row) || "").trim();
         const digits = phone.replace(/\D/g, "");
@@ -1693,7 +1682,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (i !== -1 && next) openLeadModal(next);
     }
 
-    /* opts.view "compare" = the lead's duplicates side by side instead of its fields. opts.flashDups = opened from a "DUP (3)" button, so the duplicates list gets a brief highlight. */
+    /* opts.view "compare" = duplicates side by side; opts.flashDups = highlight the list */
     function openLeadModal(row, opts = {}) {
         currentLeadRow = row;
         const tier = isTestLead(row) ? null : bedTier(row);
@@ -1702,16 +1691,16 @@ document.addEventListener("DOMContentLoaded", () => {
         avatar.textContent = leadInitials(row);
         avatar.className = "modal-hdr-icon" + (tier ? ` bigbed ${tier}` : "");
         document.getElementById("leadModalTitle").textContent = row["your-name"] || row["your-email"] || "Lead";
-        /* Subtitle: city + when it came in (email already has its own row and action button) */
+        /* Subtitle: city + when it came in */
         const when = submitTimeParts(row["submit_time"]);
         leadModalSub.textContent = [row["your-city"], when && `${when.abs} (${when.rel})`].filter(Boolean).join("  ·  ") || row["your-email"] || "-";
         document.getElementById("leadModalTags").innerHTML = leadTagsHtml(row);
         document.getElementById("leadModalActions").innerHTML = leadActionsHtml(row);
 
-        /* Prev / next walk the rows exactly as the table currently shows them (filters + sort) */
+        /* Prev / next follow the table order (filters + sort) */
         const pos = displayRows.indexOf(row);
         const posEl = document.getElementById("leadModalPos");
-        /* A duplicate opened from the list can be one the current filters hide - it has no place in the table order */
+        /* A duplicate hidden by filters has no table position */
         posEl.textContent = pos === -1 ? "Filtered out" : `${pos + 1} of ${displayRows.length}`;
         posEl.title = pos === -1 ? "Hidden by the current filters, so ← → are off for this lead" : "";
         document.getElementById("leadModalPrev").disabled = pos <= 0;
@@ -1759,7 +1748,7 @@ document.addEventListener("DOMContentLoaded", () => {
         leadModal.classList.remove("visible");
     }
 
-    /* ═══ DUPLICATES IN THE LEAD MODAL ═══ Every submission sharing this lead's email, phone or exact submit time in the selected dates, oldest first: when it came in, what matches, a button to open each one and a side-by-side comparison of all of them. */
+    /* ═══ DUPLICATES IN THE LEAD MODAL ═══ Same email / phone / time, oldest first */
     function dupSectionHtml(row, family, flash) {
         const items = family.map((r, i) => {
             const isCur = r === row;
@@ -1787,10 +1776,7 @@ document.addEventListener("DOMContentLoaded", () => {
         </section>`;
     }
 
-    /* Side by side: a column per submission (oldest first), a row per field. Standard "highlight differences" reading:
-       opens on Differences (fields where the submissions disagree), All fields shows the rest. Inside a column, a value
-       that equals the lead you're viewing is greyed, so the dark text is exactly what differs - no tinted cells, which
-       made nearly the whole table yellow. The bar says what links them ("Matched on email + phone"). */
+    /* Side by side: a column per submission; values equal to the viewed lead are greyed */
     let dupDiffOnly = true;
     const MATCH_NAME = { email: "email", phone: "phone", time: "submit time" };
     function dupCompareHtml(row, family) {
@@ -1839,13 +1825,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 <tbody>${body || `<tr><td colspan="${family.length + 1}" class="cmp-none">No differences - every field matches. <button type="button" class="cmp-link" data-cmp-mode="all">Show all fields</button></td></tr>`}</tbody>
             </table></div>`;
     }
-    /* "Same value" for the comparison: case and spacing ignored, phone numbers by digits (+91 / 0 prefixes folded, like the dup check) */
+    /* Same value: case/spacing ignored, phones by digits (+91 / 0 folded) */
     function compareKey(col, row) {
         const v = rawValue(col, row).trim().toLowerCase();
         return col === site().phoneCol ? (phoneKey(v) ?? v) : v;
     }
 
-    /* Duplicates list / compare view: open another submission, switch views, "Only differences" */
+    /* Duplicates list / compare: open, switch views, "Only differences" */
     leadModalBody.addEventListener("click", e => {
         const open = e.target.closest("[data-open-row]");
         if (open) {
@@ -1873,7 +1859,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return Array.isArray(v) ? v.join(", ") : String(v);
     }
 
-    /* What "Export CSV / JSON" will contain: the rows on screen, i.e. the date range plus every active filter and the search box. Shown at the top of the Export menu and carried into the file name, so a filtered export (e.g. Type: Organic) is never mistaken for the full report. */
+    /* Export = rows on screen (dates + filters + search), named in the menu and file */
     function activeExportFilters() {
         const parts = [...filterChips.querySelectorAll(".filter-chip")].map(el => el.firstChild.textContent.trim());
         const q = tableSearch.value.trim();
@@ -1888,7 +1874,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ? `CSV / JSON export <strong>${n} ${n === 1 ? "row" : "rows"}</strong> matching ${parts.map(p => `<strong>${esc(p)}</strong>`).join(", ")}`
             : `CSV / JSON export <strong>all ${n} ${n === 1 ? "row" : "rows"}</strong> in these dates`;
     }
-    /* "report_organic_2026-10-20_2026-10-31.csv" - the active filters, slugged, between "report" and the dates. */
+    /* "report_organic_2026-10-20_2026-10-31.csv" - filters slugged before the dates */
     function exportFileName(label, ext, withFilters = true) {
         const slug = !withFilters ? "" : activeExportFilters()
             .map(p => p.replace(/^(Type|Source|Campaign|Lead|Date|Page|Search):\s*/i, ""))
@@ -1916,7 +1902,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return cells.join(",");
         });
 
-        // The duplicates export always covers every row in the dates (it ignores filters), so its name doesn't list them.
+        // Duplicates export ignores filters, so its name doesn't list them
         downloadBlob([header, ...lines].join("\r\n"), exportFileName(label, "csv", !isDupOnly), "text/csv;charset=utf-8;");
         showToast(`Exported ${rows.length} rows as CSV`, "success");
     }

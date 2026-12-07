@@ -13,7 +13,7 @@
     --gray-800: #1d2939;
     --gray-900: #101828;
 
-    /* One brand colour for actions/links; the other accents are reserved for meaning (success/danger = deltas, amber = duplicates, blue = outside India, violet = 100+ beds, green = Pakistan/Test) - never for decoration */
+    /* One brand colour for actions; accents only carry meaning (deltas, dups, intl, 100+ beds, test) */
     --primary:      #4f46e5;
     --primary-lt:   #eef2ff;
     --primary-dk:   #3730a3;
@@ -58,7 +58,7 @@
     /* Sticky offsets */
     --topbar-h: 60px;
 
-    /* Duplicate-detection group = warning/amber family, shades differentiate the 3 sub-types */
+    /* Duplicates = amber family, one shade per type */
     --dup-email-border: #f59e0b;
     --dup-email-text:   #92400e;
     --dup-email-bg:     #fffbeb;
@@ -71,17 +71,17 @@
     --dup-time-text:    #713f12;
     --dup-time-bg:      #fefce8;
     --dup-time-cell:    #fef9c3;
-    /* +92 (Pakistan/Test) is its own segregated group, not a lead metric - Pakistani-flag green, distinct from the warning/amber dup family */
+    /* +92 (Pakistan/Test) = flag green, distinct from dup amber */
     --dup-pk92-border:  #01411C;
     --dup-pk92-text:    #01411C;
     --dup-pk92-bg:      color-mix(in srgb, #01411C 10%, #fff);
     --dup-pk92-cell:    color-mix(in srgb, #01411C 20%, #fff);
-    /* Outside-India (non +91) is an informational segment, not a duplicate - reuses the info/blue accent so it reads distinctly from the warning-family dup cards */
+    /* Outside India = info blue */
     --dup-intl-border:  var(--info);
     --dup-intl-text:    #1e40af;
     --dup-intl-bg:      var(--info-lt);
     --dup-intl-cell:    #dbeafe;
-    /* 100+ beds (101-300 / 300+ or a group) = high-value lead needing extra care - violet, so it never reads as a dup (amber), intl (blue) or test (green) row */
+    /* 100+ beds = violet */
     --bigbed-border:    #7c3aed;
     --bigbed-text:      #5b21b6;
     --bigbed-bg:        #f5f3ff;
@@ -92,7 +92,7 @@
     --bigbed-xl-border: #c026d3;
     --bigbed-xl-bg:     #fdf4ff;
 
-    /* Breakdown widgets - curated categorical palette (same saturation/lightness band) */
+    /* Breakdown widgets - categorical palette */
     --utm-campaign-color: #2563eb;
     --utm-source-color:   #7c3aed;
     --date-color:         #059669;
@@ -139,7 +139,7 @@ button { font-family: inherit; }
 
 /* ═══ PAGE ═══ */
 .page { padding: 14px 24px 28px; }
-/* Safety net: the page itself never scrolls sideways (wide tables scroll inside .table-wrap). clip, not hidden, so sticky bars keep working. */
+/* Page never scrolls sideways; clip (not hidden) keeps sticky bars working */
 body { overflow-x: clip; }
 
 /* ═══ DATE RANGE (topbar button + popover) ═══ */
@@ -216,13 +216,13 @@ body { overflow-x: clip; }
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 8px 12px 9px;
-    /* row-wrap: value + delta pill sit side by side, everything else takes a full row */
+    /* Value + delta pill side by side, the rest full-width */
     display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 1px; align-content: flex-start;
     box-shadow: var(--shadow);
     cursor: default;
     overflow: hidden;
 }
-/* No translateY lift on hover - a raised card would look detached from the row */
+/* No hover lift - card stays in line with the row */
 .stat-card.clickable { cursor: pointer; transition: box-shadow .15s, border-color .15s; }
 .stat-card.clickable:hover { box-shadow: var(--shadow-lg); border-color: color-mix(in srgb, var(--kpi) 45%, var(--border)); }
 .stat-card.active-filter { border-color: var(--kpi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kpi) 22%, transparent), var(--shadow); }
@@ -236,7 +236,7 @@ body { overflow-x: clip; }
 .stat-card.kpi-today   { --kpi: var(--success); }
 .stat-card.dup-intl    { --kpi: var(--dup-intl-border); }
 .stat-card.dup-intl.active-filter { background: var(--dup-intl-bg); }
-/* Pakistan / Test = data hygiene, not a sales number - deliberately quieter */
+/* Pakistan / Test - deliberately quieter */
 .stat-card.dup-pk92    { --kpi: var(--dup-pk92-border); background: var(--surface-alt); border-style: dashed; box-shadow: none; }
 .stat-card.dup-pk92 .stat-value { font-size: var(--fs-xl); }
 
@@ -270,7 +270,7 @@ body { overflow-x: clip; }
 .stat-value.c-intl  { color: var(--text); }
 .stat-value.c-bigbed { color: var(--bigbed-text); }
 .stat-hint { font-size: var(--fs-xs); color: var(--muted); }
-/* Real Leads card: unique people (same email / phone = one person) + its own vs-prev pill */
+/* Real Leads: unique people + own vs-prev pill */
 .stat-unique { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: var(--fs-xs); color: var(--muted); cursor: help; }
 .stat-unique b { color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat-unique .stat-delta { min-height: 18px; padding: 0 6px; font-size: 10.5px; cursor: help; }
@@ -290,7 +290,7 @@ body { overflow-x: clip; }
 .stat-delta-detail.open { display: block; }
 .stat-delta-detail strong { color: var(--text); font-weight: 700; }
 
-/* ═══ BREAKDOWNS (collapsible section) - responsive grid ═══ utm_campaign / utm_source / date / page / adtype */
+/* ═══ BREAKDOWNS (collapsible, responsive grid) ═══ */
 .insights { margin-bottom: 16px; }
 .section-hdr { width: 100%; display: flex; align-items: baseline; gap: 10px; background: none; border: none; cursor: pointer; padding: 4px 2px 10px; color: var(--text); text-align: left; }
 .section-title { font-size: var(--fs-md); font-weight: 700; letter-spacing: -.1px; }
@@ -354,7 +354,7 @@ body { overflow-x: clip; }
 .breakdown-item:hover { background: var(--surface-alt); }
 .breakdown-item.active { background: color-mix(in srgb, var(--bc) 13%, var(--surface)); box-shadow: inset 3px 0 0 var(--bc); }
 .breakdown-item.active .bi-label { font-weight: 600; }
-/* Consecutive selected rows read as one box - only the outer corners stay rounded */
+/* Consecutive selected rows read as one box */
 .breakdown-item.active:has(+ .breakdown-item.active) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .breakdown-item.active + .breakdown-item.active { border-top-left-radius: 0; border-top-right-radius: 0; }
 
@@ -385,7 +385,7 @@ body { overflow-x: clip; }
 .breakdown-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
 /* ═══ TABLE CARD ═══ */
-/* overflow stays visible so the toolbar dropdowns are never clipped by a short table - the rounded corners are carried by the first/last strips instead */
+/* overflow visible so toolbar dropdowns aren't clipped; corners on first/last strips */
 .table-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); position: relative; }
 .table-card > .loader-wrap { border-radius: var(--radius); }
 
@@ -398,7 +398,7 @@ body { overflow-x: clip; }
 #tableHdrLabel { font-size: var(--fs-lg); font-weight: 700; color: var(--text); letter-spacing: -.2px; }
 .table-count { min-width: 26px; height: 22px; padding: 0 8px; border-radius: 11px; display: inline-grid; place-items: center; font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary); background: var(--primary-lt); }
 #tableHdrMeta { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* right-hand tools share one height/radius so they read as a single group */
+/* Right-hand tools share one height/radius */
 .table-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .table-tools .tool-btn, .table-tools .dup-dd-toggle { height: 34px; border-radius: 9px; padding: 0 12px; box-shadow: var(--shadow-sm); }
 
@@ -460,7 +460,7 @@ body { overflow-x: clip; }
 .filter-chip button { background: none; border: none; cursor: pointer; color: inherit; font-weight: 700; font-size: 10px; width: 18px; height: 18px; line-height: 1; border-radius: 50%; display: grid; place-items: center; }
 .filter-chip button:hover { background: var(--primary-lt); }
 
-/* ═══ PAKISTAN / TEST DATA PANEL ═══ Its own section, separate from the filtered dataset - opened from the "Pakistan / Test" stat card. */
+/* ═══ PAKISTAN / TEST DATA PANEL ═══ */
 .pk92-panel { display: none; background: var(--dup-pk92-bg); border: 1px solid color-mix(in srgb, var(--dup-pk92-border) 50%, transparent); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
 .pk92-panel.open { display: block; }
 .pk92-panel-hdr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid color-mix(in srgb, var(--dup-pk92-border) 30%, transparent); }
@@ -485,7 +485,7 @@ table.pk92-table tbody td { padding: 8px 16px; border-top: 1px solid color-mix(i
 .spinner { width: 26px; height: 26px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ═══ LOADING / STALE ═══ While a new range loads, the previous range's cards are dimmed; after a failed load they stay dimmed and locked until a load succeeds */
+/* ═══ LOADING / STALE ═══ Previous cards dimmed while loading, locked after an error */
 .page .stat-bar, .page .insights, .page .pk92-panel { transition: opacity .2s; }
 .page.is-loading .stat-bar, .page.is-loading .insights,
 .page.is-stale .stat-bar, .page.is-stale .insights { opacity: .45; pointer-events: none; }
@@ -499,7 +499,7 @@ table.pk92-table tbody td { padding: 8px 16px; border-top: 1px solid color-mix(i
 .load-error span { font-size: var(--fs-base); max-width: 460px; }
 .load-error .btn { margin-top: 8px; }
 
-/* ═══ SHOW MORE ═══ Rows render in chunks (report.js appendRows) - the rest come in on scroll or from this bar */
+/* ═══ SHOW MORE ═══ Rows render in chunks (appendRows) */
 .table-more { display: flex; justify-content: center; padding: 10px 16px; border-top: 1px solid var(--border); }
 .table-more[hidden] { display: none; }
 .table-more-btn { height: 34px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--primary); font: 600 var(--fs-sm) var(--font); cursor: pointer; transition: border-color .15s, background .15s; }
@@ -513,19 +513,19 @@ table.pk92-table tbody td { padding: 8px 16px; border-top: 1px solid color-mix(i
 .empty-state span { font-size: var(--fs-base); }
 
 /* ═══ TABLE ═══ */
-/* Thin, visible scrollbar - a hidden one gave no hint that a wide table scrolls sideways */
+/* Thin visible scrollbar hints at sideways scroll */
 .table-wrap { overflow-x: hidden; overflow-y: auto; max-height: 72vh; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
 .table-wrap::-webkit-scrollbar-track { background: transparent; }
 .table-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
 
-/* Fixed layout: the table always fits the card width - no horizontal scroll. Long values truncate with an ellipsis (full value in the cell's title tooltip). */
+/* Fixed layout fits the card; long values ellipsise (full value in title) */
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-base); table-layout: fixed; }
 thead th { position: sticky; top: 0; z-index: 5; background: var(--surface-alt); border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: left; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 thead th:first-child, tbody td:first-child { padding-left: 20px; }
 thead th:last-child, tbody td:last-child { padding-right: 20px; }
 
-/* Column share of the width - narrow, predictable columns get a fixed slice, everything else (name, email, URL, campaign, extra columns) splits the rest. */
+/* Fixed widths for narrow columns, the rest share the remainder */
 th[data-col="your-name"]     { width: 15%; }
 th[data-col="your-number"]   { width: 10%; }
 th[data-col="bed_size"]      { width: 12%; }
@@ -536,7 +536,7 @@ th[data-col="utm_medium"]    { width: 8%; }
 th[data-col="utm_placement"] { width: 9%; }
 th[data-col="submit_time"]   { width: 11%; }
 
-/* Wide mode (many columns, e.g. "Full" preset): natural column widths and horizontal scroll, with the name column pinned on the left. */
+/* Wide mode: natural widths + horizontal scroll, name column pinned */
 .table-wrap.wide { overflow-x: auto; }
 table.wide { table-layout: auto; width: max-content; min-width: 100%; }
 table.wide thead th { width: auto; white-space: nowrap; vertical-align: middle; }
@@ -556,7 +556,7 @@ tbody td { padding: 9px 12px; color: var(--text-2); overflow: hidden; text-overf
 tbody tr:last-child td { border-bottom: none; }
 
 /* Duplicate highlights */
-/* Row accent is an inset shadow on the first cell - a border-left on the <tr> would widen the fixed-layout table and bring back horizontal scroll. */
+/* Row accent = inset shadow on the first cell (a tr border would widen the table) */
 tr.dup-email { background: var(--dup-email-bg) !important; }
 tr.dup-phone { background: var(--dup-phone-bg) !important; }
 tr.dup-time  { background: var(--dup-time-bg)  !important; }
@@ -579,7 +579,7 @@ td.dup-cell-pk92  { background: var(--dup-pk92-cell)  !important; color: var(--d
 .dup-tag.phone { background: var(--dup-phone-border); color: #fff; }
 .dup-tag.time  { background: var(--dup-time-border);  color: #fff; }
 .dup-tag.pk92  { background: var(--dup-pk92-border);  color: #fff; }
-/* Duplicate email / phone: the value keeps the first line to itself (a phone number never gets squeezed); the "DUP (3) ›" button and when the other submissions came in share the second */
+/* Dup email / phone: value on line 1, "DUP (3) ›" + times on line 2 */
 .dup-val { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup-meta { display: flex; align-items: center; gap: 5px; min-width: 0; margin-top: 2px; }
 .dup-meta .dup-tag { margin-left: 0; flex-shrink: 0; }
@@ -590,12 +590,12 @@ button.dup-tag { border: 0; cursor: pointer; gap: 3px; line-height: 1.5; transit
 button.dup-tag:hover { filter: brightness(.9); box-shadow: 0 1px 4px rgba(16,24,40,.25); }
 .dup-go { font-size: 11px; line-height: 1; }
 
-/* 100+ beds - priority leads: tinted row, thick tier-coloured edge, bold violet name and a gradient badge, so they jump out while scanning the table */
+/* 100+ beds: tinted row, tier edge, violet name, gradient badge */
 tr.big-bed td:first-child    { box-shadow: inset 5px 0 0 var(--bigbed-border); }
 tr.big-bed.xl td:first-child { box-shadow: inset 5px 0 0 var(--bigbed-xl-border); }
 table.wide tr.big-bed td:first-child    { box-shadow: inset 5px 0 0 var(--bigbed-border), 1px 0 0 var(--border); }
 table.wide tr.big-bed.xl td:first-child { box-shadow: inset 5px 0 0 var(--bigbed-xl-border), 1px 0 0 var(--border); }
-/* Priority rows = left accent + the Bed Size pill. The name badge only appears when the Bed Size column is hidden. */
+/* Name badge only when the Bed Size column is hidden */
 table.bed-shown .nm-wrap .bigbed-badge { display: none; }
 .nm-wrap { display: flex; align-items: center; max-width: 100%; min-width: 0; }
 .nm-wrap .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -616,7 +616,7 @@ table.bed-shown .nm-wrap .bigbed-badge { display: none; }
 
 .bed-pill { position: relative; overflow: hidden; display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; color: #fff; background: var(--bigbed-grad-lg); }
 .bed-pill.xl { background: var(--bigbed-grad-xl); }
-/* Priority highlight: a light sweeps across the bed pill and the row's accent bar breathes - subtle, but the eye finds these rows first */
+/* Shine sweep on the bed pill, breathing accent bar */
 .bed-pill::after { content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); animation: bigbed-shine 3.2s ease-in-out infinite; }
 tr.big-bed td:first-child { animation: bigbed-accent 2.4s ease-in-out infinite; }
 tr.big-bed.xl td:first-child { animation-name: bigbed-accent-xl; }
@@ -752,7 +752,7 @@ td.lead-name-link .nm-empty { color: var(--muted); font-weight: 500; font-size: 
 .lead-field-value .st-rel { margin-left: 8px; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 .lead-field-value .st-rel::before { content: "· "; }
 
-/* ═══ DUPLICATES (lead modal) ═══ Every submission sharing this lead's email / phone / submit time - open any of them, or compare them side by side */
+/* ═══ DUPLICATES (lead modal) ═══ */
 .dup-sec { margin-top: 12px; padding: 10px 12px 4px; border: 1px solid color-mix(in srgb, var(--dup-email-border) 40%, var(--border)); border-radius: 12px; background: var(--dup-email-bg); }
 .dup-sec.flash { animation: dup-flash 1.6s ease-out; }
 @keyframes dup-flash { 0%, 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--dup-email-border) 45%, transparent); } 100% { box-shadow: 0 0 0 4px transparent; } }
@@ -780,7 +780,7 @@ td.lead-name-link .nm-empty { color: var(--muted); font-weight: 500; font-size: 
 .dup-open:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
 .dup-viewing { flex: none; padding: 0 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
 
-/* Compare: a column per submission, a row per field. Rows where the submissions disagree get an amber edge; cells that differ from the lead you opened are tinted. Header row and field names stay put while the table scrolls. */
+/* Compare: column per submission, row per field; sticky header and field names */
 .modal-body.is-compare { display: flex; flex-direction: column; overflow: hidden; padding-top: 12px; }
 .cmp-bar { flex: none; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding-bottom: 10px; }
 .cmp-back { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
@@ -810,7 +810,7 @@ table.cmp-table tbody tr { background: var(--surface); }
 table.cmp-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); color: var(--muted); font-weight: 500; white-space: nowrap; }
 table.cmp-table tbody td { min-width: 220px; max-width: 320px; white-space: normal; overflow: visible; word-break: break-word; color: var(--text); line-height: 1.45; }
 table.cmp-table td.is-current { background: color-mix(in srgb, var(--primary) 4%, var(--surface)); }
-/* Grey = same as the lead being viewed (its column is tinted); dark text = differs. All fields mode greys whole rows that match everywhere. */
+/* Grey = same as the viewed lead, dark = differs */
 table.cmp-table tbody th { color: var(--text-2); }
 table.cmp-table td.same, table.cmp-table td.same a { color: var(--gray-400); font-weight: 400; }
 table.cmp-table td.same .tag, table.cmp-table td.same [class*="pill"], table.cmp-table td.same [class*="badge"] { opacity: .5; }
@@ -840,21 +840,21 @@ table.cmp-table td.cmp-none { color: var(--muted); text-align: center; padding: 
     .cmp-seg { margin-left: 0; }
 }
 
-/* ═══ RESPONSIVE BREAKPOINTS ═══ Desktop: >=1200px (default grid above) Tablet: 768-1199px Mobile: <768px */
+/* ═══ RESPONSIVE ═══ Desktop >=1200px · Tablet 768-1199px · Mobile <768px */
 @media (max-width: 1099px) {
     .date-toggle-preset:not(:empty) + .date-toggle-range { display: none; }
 }
 
 @media (max-width: 1199px) {
     .breakdown-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    /* 5 visible cards (Lead Type hidden on Healthray) - let the odd one out span the row */
+    /* 5 visible cards (Healthray) - the odd one spans the row */
     .breakdown-bar:not(.six) > .bc-adtype { grid-column: 1 / -1; }
     .breakdown-bar:not(.six) > .bc-adtype .breakdown-list { height: auto; max-height: 228px; }
     .stat-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .section-sub { display: none; }
 }
 
-/* Below 1100px a 10-column table gets too cramped to scan - use the card view. */
+/* Below 1100px use the card view */
 @media (max-width: 1099px) {
     .table-wrap table { display: none; }
     .mobile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
