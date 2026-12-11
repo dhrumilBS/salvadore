@@ -1,0 +1,25 @@
+BLOG IMAGE STUDIOS - Botphonic covers and Healthray featured images in one place
+
+Double-click index.html in this folder (use Chrome or Edge). It shows one tab per blog:
+
+  Botphonic covers           botphonic.ai, WebP 1600 x 900, under 90 KB
+                             needs internet (its two fonts load from Google Fonts)
+  Healthray featured images  healthray.com, WebP 1200 x 750, under 100 KB
+                             works offline (its font is inside healthray/fonts)
+
+Each tab is the full studio for that blog, exactly as before. Switching tabs keeps what you
+typed in the other one. "Open on its own" opens the current studio in a separate window.
+The last tab you used opens next time. index.html#botphonic or index.html#healthray opens a
+tab directly, for a bookmark or a dashboard link.
+
+The full instructions for each blog are in its folder:
+  botphonic/HOW-TO-USE.txt   botphonic/PROMPT-for-ChatGPT.md   botphonic/AGENTS.md
+  healthray/HOW-TO-USE.txt   healthray/PROMPT-for-ChatGPT.md   healthray/AGENTS.md
+
+AI coding tools (Kiro, Cursor, Codex, Claude Code): open this folder and ask
+  "Follow AGENTS.md and make images for these posts: <titles and URLs>"
+It picks the right kit from the post URLs.
+
+Keep the folder structure as it is: index.html finds the studios in botphonic/ and healthray/.
+Never edit the studio files. Each design is locked inside its own folder so every image
+matches its set.

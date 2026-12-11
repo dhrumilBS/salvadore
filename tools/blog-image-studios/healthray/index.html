@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Healthray Featured Image Studio</title>
+  <link rel="icon" href="../../../assets/icons/healthray-featured.svg" type="image/svg+xml">
+  <script>try { if (window.self !== window.top) document.documentElement.classList.add("embedded"); } catch (e) { document.documentElement.classList.add("embedded"); }</script>
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>Healthray Featured Image Studio</h1>
+        <p class="lede">Type a post title. A post that already has an image gets that exact image. A new post gets options in the same five styles.</p>
+      </div>
+    </div>
+    <ul class="specs" aria-label="Output">
+      <li>1200 × 750</li><li>WebP under 100 KB</li><li>Works offline</li>
+    </ul>
+  </header>
+
+  <main class="work">
+    <section class="panel inputs" aria-labelledby="s1">
+      <div class="phead"><span class="num" aria-hidden="true">1</span><h2 id="s1">Post details</h2></div>
+      <div class="fields">
+        <div class="field">
+          <label for="t">Post title <span class="tag" id="exTag">Example, replace with yours</span></label>
+          <input id="t" list="titles" autocomplete="off" placeholder="Start typing a post title">
+          <datalist id="titles"></datalist>
+        </div>
+        <div class="row url-row">
+          <div class="field"><label for="u">Post URL</label><input id="u" autocomplete="off" placeholder="https://healthray.com/blog/your-post/"><small class="hint">Used for the file name</small></div>
+          <div class="field"><label for="pid">Post ID <span class="opt">optional</span></label><input id="pid" inputmode="numeric" autocomplete="off" placeholder="82214"></div>
+        </div>
+        <div class="field">
+          <label for="c">Post text <span class="opt">optional</span></label>
+          <textarea id="c" placeholder="Paste the post content to put its real numbers on the image"></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="pri" id="go">Make image</button>
+        <button id="ask" hidden>Let Claude read the post</button>
+        <button id="stop" class="ghost" hidden>Stop</button>
+      </div>
+      <p class="status" id="st" role="status"></p>
+      <p class="hint kbd-hint">Press <kbd>Enter</kbd> in the title, or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> in the post text.</p>
+      <details class="more" id="adv">
+        <summary>Avoid repeats</summary>
+        <p class="hint">The styles of the two newest posts on the blog. Options in these styles move to the end.</p>
+        <div class="row">
+          <div class="field"><label for="p1">Newest post</label><select id="p1"></select></div>
+          <div class="field"><label for="p2">The post before it</label><select id="p2"></select></div>
+        </div>
+      </details>
+    </section>
+
+    <div class="results">
+      <section class="panel" aria-labelledby="s2">
+        <div class="phead"><span class="num" aria-hidden="true">2</span><h2 id="s2">Pick a style</h2><span class="hint push">Click a card to preview it</span></div>
+        <div class="note" id="match" hidden></div>
+        <div class="cards" id="cards" aria-label="Image options"></div>
+        <div class="nums" id="numsBox" hidden>
+          <h3>Numbers found in your post text</h3>
+          <p class="hint">Click one to draw it as a figure. The sentence it comes from is kept as evidence.</p>
+          <div class="chips" id="nums"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="s3">
+        <div class="phead"><span class="num" aria-hidden="true">3</span><h2 id="s3">Check and download</h2><span class="sum push" id="checkSum"></span></div>
+        <div class="final">
+          <figure class="stage" id="stage">
+            <div class="frame"><img id="big" alt="The chosen featured image" width="1200" height="750"></div>
+            <figcaption class="fname" id="fname"></figcaption>
+          </figure>
+          <div class="side">
+            <div class="actions"><button class="pri" id="dl">Download WebP</button><button id="copyAlt">Copy alt text</button></div>
+            <p class="status" id="dst" role="status"></p>
+            <h3>Checks</h3>
+            <ul class="checks" id="checks"></ul>
+            <blockquote id="quote" hidden></blockquote>
+            <details class="more" id="tune">
+              <summary>Adjust this image</summary>
+              <div class="fields">
+                <div class="field"><label for="ff">Topic <span class="opt">sets the colour</span></label><select id="ff"></select></div>
+                <div id="pf" class="fields"></div>
+                <div class="field"><label for="fe">Evidence</label><textarea id="fe" class="short" placeholder="The sentence from the post that states the number or list"></textarea></div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <section class="panel" id="batchBox" aria-labelledby="s4">
+    <div class="phead"><span class="num alt" aria-hidden="true">+</span><h2 id="s4">Several posts at once</h2><span class="hint push">Lines from ChatGPT (PROMPT-for-ChatGPT.md writes them)</span></div>
+    <div class="field">
+      <label for="bt">One post per line</label>
+      <textarea id="bt" class="mono" spellcheck="false" placeholder="https://healthray.com/blog/your-post/ | 82214 | Your post title | Hospital Operations | Unit Grid | 100 60 10 square | The sentence from the post that states the number"></textarea>
+      <small class="hint">URL | Post ID | Post title | Topic | Style | Detail | Evidence</small>
+    </div>
+    <div class="actions"><button class="pri" id="bz">Make all as .zip</button><span class="lines" id="bcount" aria-live="polite"></span></div>
+    <p class="status" id="bst" role="status"></p>
+  </section>
+
+  <details class="panel how">
+    <summary>How the studio decides</summary>
+    <ul>
+      <li>A title, URL or post ID that matches a finished post shows the image already made for it, unchanged.</li>
+      <li>A new title is compared with the finished posts. Styles that fit are borrowed from the most similar ones, then the sign, floor plan, paper form and pattern of the topic are added, so there are always several options.</li>
+      <li>Numbers are never invented. A number appears only if it is in the title or in a sentence of the pasted post text, and that sentence is shown.</li>
+      <li>Every image is drawn by code in the brand colours and typeface. Nothing is AI-generated.</li>
+    </ul>
+  </details>
+</div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="library.js"></script>
+<script src="script.js?v=3"></script>
+</body>
+</html>

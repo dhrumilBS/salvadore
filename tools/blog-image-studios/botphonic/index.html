@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Botphonic Cover Studio</title>
+  <link rel="icon" href="../../../assets/icons/cover-studio.svg" type="image/svg+xml">
+  <meta name="claude:viewport-fit-sides" content="cover">
+  <script>try { if (window.self !== window.top) document.documentElement.classList.add("embedded"); } catch (e) { document.documentElement.classList.add("embedded"); }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Same font request as the batch that made the set: covers only match byte for byte with these exact font files. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700&family=Newsreader:ital,wght@1,400&display=swap">
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="../../../usage/track.js" defer></script>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>Botphonic <em>Cover Studio</em></h1>
+        <p class="lede">Paste the post URL, write two short lines, download. Every cover matches the set on the blog.</p>
+      </div>
+    </div>
+    <ul class="specs" aria-label="Output">
+      <li>1600 × 900</li><li>WebP under 90 KB</li><li>Needs internet for fonts</li>
+    </ul>
+  </header>
+
+  <div class="tool">
+    <form class="panel" id="form" autocomplete="off" aria-labelledby="s1">
+      <div class="phead"><span class="num" aria-hidden="true">1</span><h2 id="s1">Cover details</h2></div>
+      <div class="field">
+        <label for="f-url">Post URL</label>
+        <input id="f-url" placeholder="https://botphonic.ai/blog/your-post-slug/">
+        <div class="row"><span>File name <code id="o-file">your-post-slug.webp</code></span></div>
+      </div>
+      <div class="field">
+        <label for="f-title">Cover title</label>
+        <input id="f-title" maxlength="70" placeholder="When call volume suddenly spikes">
+        <div class="row"><span id="o-tcount">0 words · 0 characters</span><span class="chip ok" id="o-tchip">Fits</span></div>
+      </div>
+      <div class="field">
+        <label for="f-sub">Second line</label>
+        <input id="f-sub" maxlength="70" placeholder="What to do in the first hour">
+        <div class="row"><span id="o-scount">0 characters</span><span class="chip ok" id="o-schip">Fits</span></div>
+      </div>
+      <div class="field">
+        <label for="f-style">Style</label>
+        <select id="f-style"></select>
+        <div class="hint" id="o-suggest">Suggested from the title and URL.</div>
+      </div>
+      <div class="btns">
+        <button type="button" class="primary" id="b-dl" disabled>Download cover</button>
+        <button type="button" id="b-add" disabled>Add to this week</button>
+      </div>
+      <p class="need" id="o-need" aria-live="polite"></p>
+      <p class="status" id="o-status" aria-live="polite">Loading fonts…</p>
+    </form>
+
+    <section class="panel preview" aria-labelledby="s2">
+      <div class="phead"><span class="num" aria-hidden="true">2</span><h2 id="s2">Preview</h2><span class="hint push">Same URL and style always give the same image</span></div>
+      <canvas id="pv" width="1600" height="900" role="img" aria-label="Cover preview"></canvas>
+      <div class="under">
+        <figure><canvas id="th" width="320" height="180" aria-hidden="true"></canvas><figcaption>At 320 px, as in the blog grid</figcaption></figure>
+        <dl class="spec">
+          <div><dt>Size</dt><dd>1600 × 900</dd></div>
+          <div><dt>Format</dt><dd>WebP, under 90 KB</dd></div>
+          <div><dt>File name</dt><dd>The post's URL slug</dd></div>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="s3">
+    <div class="phead"><span class="num alt" aria-hidden="true">+</span><h2 id="s3">This week</h2><span class="count" id="q-count">0</span><span class="hint push">Kept in this browser only</span></div>
+    <p class="sub">Add your 3 or 4 covers, then download them together with an index of which image goes where.</p>
+    <div class="qwrap"><table><thead><tr><th>File</th><th>Cover title</th><th>Style</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="q-body"></tbody></table></div>
+    <p class="empty" id="q-empty">Nothing added yet. Fill in a post above and press <b>Add to this week</b>, or paste lines below.</p>
+    <div class="btns"><button type="button" class="primary" id="b-zip" disabled>Download all as .zip</button><button type="button" class="ghost" id="b-clear" disabled>Clear list</button></div>
+    <p class="status" id="q-status" aria-live="polite"></p>
+    <details class="more">
+      <summary>Paste lines from ChatGPT</summary>
+      <div class="paste">
+        <label for="f-paste">One post per line</label>
+        <textarea id="f-paste" rows="4" placeholder="https://botphonic.ai/blog/your-post-slug/ | Cover title | Second line | Style"></textarea>
+        <div class="hint">URL | cover title | second line | style. PROMPT-for-ChatGPT.md writes these lines.</div>
+        <div class="btns"><button type="button" id="b-paste">Add these lines to this week</button></div>
+      </div>
+    </details>
+  </section>
+
+  <details class="panel rules-box">
+    <summary>House rules <span class="hint">keep every new cover in line with the 57 already on the blog</span></summary>
+    <div class="rules">
+      <div><h3>Cover title</h3><ul><li>3 to 7 words, sentence case</li><li>No year: it dates the image</li><li>Brand names spelled their way: Smith.ai, Kore.ai</li></ul></div>
+      <div><h3>Second line</h3><ul><li>Under 45 characters</li><li>Taken from the post's own subtitle or first heading</li><li>No full stop at the end</li></ul></div>
+      <div><h3>Style</h3><ul><li>Keep the suggestion unless the post is clearly another type</li><li>Same kind of post, same style</li></ul></div>
+      <div><h3>Never changes</h3><ul><li>Colours, fonts, grain, layout</li><li>1600 × 900 WebP under 90 KB</li><li>File name = the post's URL slug</li></ul></div>
+    </div>
+  </details>
+  <footer>Works best in Chrome or Edge. Renderer version 1.0, the same code that made the October 2026 set of 57 covers.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="script.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blog Image Studios</title>
+  <link rel="icon" href="../../assets/icons/blog-image-studios.svg" type="image/svg+xml">
+  <style>
+    /* One slim bar with a tab per blog. Each studio runs untouched in its own frame, so its output stays exactly as before. */
+    :root { --bg:#F4F6F9; --bar:#FFFFFF; --ink:#0B2133; --muted:#5A6B7C; --line:#DFE5EC; --soft:#EEF2F6; --on:#0B2133; --on-ink:#FFFFFF; --ring:#2563EB; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#06121B; --bar:#0B1D29; --ink:#E9EEF2; --muted:#9AABB8; --line:#1C3343; --soft:#0F2433; --on:#E9EEF2; --on-ink:#06121B; --ring:#8DB0FF; color-scheme:dark; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    .bar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; min-height: 60px; padding: 10px max(20px, env(safe-area-inset-right, 0px)) 10px max(20px, env(safe-area-inset-left, 0px)); background: var(--bar); border-bottom: 1px solid var(--line); }
+    .bar h1 { font-size: 15px; font-weight: 800; margin: 0; letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--on); color: var(--on-ink); display: grid; place-items: center; flex: none; }
+    [role="tablist"] { display: flex; gap: 4px; background: var(--soft); border-radius: 10px; padding: 4px; }
+    [role="tab"] { font: inherit; font-weight: 700; font-size: 14px; border: 0; border-radius: 7px; padding: 7px 14px; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background .15s, color .15s; }
+    [role="tab"]:hover { color: var(--ink); }
+    [role="tab"][aria-selected="true"] { background: var(--bar); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+    :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+    .spec { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
+    .chips li { font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; background: var(--bar); transition: border-color .15s, color .15s; }
+    .btn:hover { border-color: var(--ring); color: var(--ring); }
+    .btn svg { width: 14px; height: 14px; }
+    @media (max-width: 1100px) { .chips { display: none; } }
+    @media (max-width: 640px) { .bar h1 span { display: none; } .btn b { display: none; } }
+    main { flex: 1; position: relative; min-height: 0; }
+    iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1><span class="logo" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 11.5l3.2-3.6 2.3 2.4 1.6-1.6 2 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="11" cy="5.6" r="1.2" fill="currentColor"/></svg></span><span>Blog Image Studios</span></h1>
+    <div role="tablist" aria-label="Which blog">
+      <button role="tab" id="tab-botphonic" aria-controls="panel-botphonic" aria-selected="true" tabindex="0"><span class="dot" style="background:linear-gradient(135deg,#FF7048 50%,#2563EB 50%)"></span>Botphonic covers</button>
+      <button role="tab" id="tab-healthray" aria-controls="panel-healthray" aria-selected="false" tabindex="-1"><span class="dot" style="background:#1B6090"></span>Healthray featured images</button>
+    </div>
+    <div class="spec">
+      <ul class="chips" id="spec" aria-label="Output"></ul>
+      <a class="btn" id="help" href="HOW-TO-USE.txt" target="_blank" rel="noopener" title="How to use the studios"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.2 6.2a1.9 1.9 0 0 1 3.6.7c0 1.3-1.8 1.5-1.8 2.6M8 11.6v.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>Help</b></a>
+      <a class="btn" id="alone" href="botphonic/index.html" target="_blank" rel="noopener" title="Open this studio in its own tab"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 10v3.5H2.5V4H6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Open in new tab</b></a>
+    </div>
+  </div>
+  <main>
+    <iframe id="panel-botphonic" role="tabpanel" aria-labelledby="tab-botphonic" title="Botphonic Cover Studio"></iframe>
+    <iframe id="panel-healthray" role="tabpanel" aria-labelledby="tab-healthray" title="Healthray Featured Image Studio" hidden></iframe>
+  </main>
+  <script>
+    (function () {
+      var SITES = {
+        botphonic: { src: "botphonic/index.html?v=4", spec: ["botphonic.ai", "1600 × 900", "WebP under 90 KB", "Needs internet for fonts"], help: "botphonic/HOW-TO-USE.txt" },
+        healthray: { src: "healthray/index.html?v=4", spec: ["healthray.com", "1200 × 750", "WebP under 100 KB", "Works offline"], help: "healthray/HOW-TO-USE.txt" }
+      };
+      var KEY = "blog-image-studios-tab", names = Object.keys(SITES);
+      function show(name, focus) {
+        if (!SITES[name]) name = names[0];
+        names.forEach(function (n) {
+          var tab = document.getElementById("tab-" + n), panel = document.getElementById("panel-" + n), on = n === name;
+          tab.setAttribute("aria-selected", String(on)); tab.tabIndex = on ? 0 : -1; panel.hidden = !on;
+          if (on && !panel.getAttribute("src")) panel.setAttribute("src", SITES[n].src); // load each studio the first time it is opened, then keep it as it is
+          if (on && focus) tab.focus();
+        });
+        var ul = document.getElementById("spec"); ul.textContent = "";
+        SITES[name].spec.forEach(function (t) { var li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+        document.getElementById("help").href = SITES[name].help;
+        document.getElementById("alone").href = SITES[name].src;
+        try { localStorage.setItem(KEY, name); } catch (e) {}
+        if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+      }
+      names.forEach(function (n, i) {
+        var tab = document.getElementById("tab-" + n);
+        tab.addEventListener("click", function () { show(n); });
+        tab.addEventListener("keydown", function (e) {
+          var j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? names.length - 1 : null;
+          if (j === null) return; e.preventDefault(); show(names[(j + names.length) % names.length], true);
+        });
+      });
+      window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
+      var start = location.hash.slice(1); if (!SITES[start]) { try { start = localStorage.getItem(KEY); } catch (e) { start = ""; } }
+      show(start || names[0]);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+HEALTHRAY FEATURED IMAGE KIT - make blog featured images that match the existing set
+
+Pick whichever way suits you. All three give the same look: WebP, 1200 x 750, under 100 KB,
+file named featured-<post ID>-<post slug>.webp, colour set by the post's blog category.
+Keep the whole folder together. It works offline: the Mulish font is inside the fonts folder.
+
+-------------------------------------------------------------------------------
+WAY 1: THE STUDIO (no AI needed)
+-------------------------------------------------------------------------------
+1. Double-click index.html in this folder. Use Chrome or Edge.
+2. Type the post title, paste the post URL and the WordPress post ID. Paste the post text too
+   if it has figures: the studio offers its real numbers as images.
+3. Pick one of the options, check the list beside the big image (every number must be backed
+   by a sentence of the post), then press "Download WebP". "Copy alt text" gives the alt text.
+A title, URL or post ID of a post that already has an image shows that exact image first.
+
+-------------------------------------------------------------------------------
+WAY 2: CHATGPT (or Gemini, Copilot...) CHOOSES, THE STUDIO MAKES THE IMAGES
+-------------------------------------------------------------------------------
+1. Open PROMPT-for-ChatGPT.md, copy the prompt into a new chat, and paste your posts
+   (title, URL, post ID and the post text or its headings) where it says.
+2. It returns one line per post:  URL | Post ID | Post title | Topic | Style | Detail | Evidence
+3. In the studio, paste those lines into "Several posts at once" and press "Make all as .zip".
+   The zip holds the images, _image-index.csv (file, post, alt text, category) and
+   _library-lines.js.
+Do not ask ChatGPT to make the image itself. Image generators redraw from scratch
+and will not match the set.
+
+-------------------------------------------------------------------------------
+WAY 3: KIRO, CURSOR, CODEX OR ANY AI CODING TOOL (fully automatic)
+-------------------------------------------------------------------------------
+Open this folder in the tool and ask it:
+   "Follow AGENTS.md and make featured images for these posts: <titles, URLs and post IDs>"
+It writes covers.txt and runs:  node make-covers.mjs covers.txt
+The images land in the "covers" folder with _image-index.csv and _library-lines.js.
+Needs Node 22 or newer and Chrome or Edge installed.
+
+-------------------------------------------------------------------------------
+AFTER UPLOADING
+-------------------------------------------------------------------------------
+- Upload the .webp files to WordPress as they are, without renaming them. If WordPress
+  already has a file with the same name, it saves yours with "-1" at the end: point the
+  post's featured image at that new file, not the old one.
+- _image-index.csv has the post URL, file name and alt text for each image, ready for
+  setting featured images in bulk.
+- Once the images are live, paste the lines from _library-lines.js at the TOP of the list in
+  library.js. The studio then knows those posts and avoids repeating the newest styles.
+
+-------------------------------------------------------------------------------
+Never edit index.html, script.js, style.css or the fonts. The design is locked inside them
+so every image matches the set. To remake an existing image, use the same topic, style and
+detail as its line in library.js: the same values give the same image.

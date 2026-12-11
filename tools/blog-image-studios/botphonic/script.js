@@ -171,13 +171,15 @@ function refresh(){
   const sOk=p.sub.length>0&&p.sub.length<=45; const sc=$('o-schip'); sc.textContent=sOk?'Fits':(p.sub.length?'Too long':'Needed'); sc.className='chip '+(sOk?'ok':'warn');
   const ready=fontsOk&&webpOk&&p.slug&&p.title&&p.sub;
   $('b-dl').disabled=!ready; $('b-add').disabled=!ready;
+  const miss=[!p.slug&&'the post URL',!p.title&&'a cover title',!p.sub&&'a second line'].filter(Boolean);
+  if($('o-need')) $('o-need').textContent=ready||!fontsOk||!webpOk?'':'Add '+(miss.length>1?miss.slice(0,-1).join(', ')+' and '+miss[miss.length-1]:miss[0])+' to download.';
   clearTimeout(timer);
   const key=(p.slug||'example')+'|'+p.v;
   const needsField=key!==lastFieldKey && !cache.has((p.slug||'example')+'|'+p.v+'|22');
   if(needsField) setStatus($('o-status'),'Drawing the background…');
   timer=setTimeout(()=>{ if(!fontsOk) return; const show={slug:p.slug||'example',title:p.title||'Your cover title',sub:p.sub||'Your second line',v:p.v};
     compose(pv,show,22); lastFieldKey=key; const t=th.getContext('2d'); t.imageSmoothingQuality='high'; t.clearRect(0,0,320,180); t.drawImage(pv,0,0,320,180);
-    if(needsField) setStatus($('o-status'),ready?'Ready to download.':'Fill in all four fields to download.'); }, needsField?60:120);
+    if(needsField) setStatus($('o-status'),ready?'Ready to download.':''); }, needsField?60:120);
 }
 fStyle.addEventListener('change',()=>{ styleTouched=true; refresh(); });
 [fUrl,fTitle,fSub].forEach(el=>el.addEventListener('input',()=>refresh()));
@@ -208,7 +210,7 @@ function drawQ(){ const tb=$('q-body'); tb.textContent='';
     const d=document.createElement('td'); const ed=document.createElement('button'); ed.type='button'; ed.textContent='Edit'; ed.addEventListener('click',()=>{ fUrl.value='https://botphonic.ai/blog/'+p.slug+'/'; fTitle.value=p.title; fSub.value=p.sub; fStyle.value=p.v; styleTouched=true; refresh(); fTitle.focus(); });
     const rm=document.createElement('button'); rm.type='button'; rm.textContent='Remove'; rm.addEventListener('click',()=>{ queue.splice(i,1); saveQ(); drawQ(); });
     d.append(ed,rm); tr.append(a,b,c,d); tb.append(tr); });
-  $('q-empty').hidden=queue.length>0; $('b-zip').disabled=!(queue.length&&fontsOk&&webpOk&&window.JSZip); $('b-clear').disabled=!queue.length; }
+  $('q-empty').hidden=queue.length>0; if($('q-count')) $('q-count').textContent=queue.length; $('b-zip').disabled=!(queue.length&&fontsOk&&webpOk&&window.JSZip); $('b-clear').disabled=!queue.length; }
 $('b-add').addEventListener('click',()=>{ const p=current(); const i=queue.findIndex(x=>x.slug===p.slug); if(i>=0) queue[i]=p; else queue.push(p); saveQ(); drawQ(); setStatus($('q-status'),(i>=0?'Updated ':'Added ')+p.slug+'.webp.'); });
 $('b-clear').addEventListener('click',()=>{ queue=[]; saveQ(); drawQ(); setStatus($('q-status'),'List cleared.'); });
 // lines written by ChatGPT or any assistant: URL | cover title | second line | style
