@@ -293,8 +293,9 @@ All metrics—including totals, charts, duplicate calculations, comparisons, per
 This ensures every KPI remains internally consistent and accurately reflects the user's selected filters.
 ## Forms (2026-11-30)
 
-- The API (`../api/get_report.php`) adds `form_id` and `lead-form` (the Contact Form 7 form's title) to every row.
-  Healthray shows them as the **Form** breakdown card / filter and the Form column; `form_id` itself is hidden.
+- The API (`../api/get_report.php`) adds `form_id` to every row; it is internal and hidden from the table.
+- No Form card, filter or column (removed 2026-12-15): Contact Form 7 form titles got mixed up with page names
+  and confused the team. Do not add them back.
 - Several Healthray PPC forms reuse the `bed_size` field for another question. `HR_FORM_ANSWERS` in `js/report.js`
   maps those form IDs to what they ask (Software, Hospitals, Lab, Doctor, Scans). `hrNormalize()` turns `bed_size`
   into the **Size / Type** column (`qualifier`, e.g. "Software: Marg"), and the 100+ Beds badge only reads forms

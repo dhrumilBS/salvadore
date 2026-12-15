@@ -20,12 +20,11 @@ document.addEventListener("DOMContentLoaded", () => {
     let activePageFilter = new Set();  // multi-select - a row matches ANY selected page
     let activeAdtypeFilter = null;  // 'Organic' | 'Ads' | null
     let activeLeadtypeFilter = null;  // 'Demo Request' | 'Email Signup' | null (Botphonic only)
-    let activeFormFilter = null;  // Contact Form 7 form title ("lead-form") | null (Healthray only)
     let activeIntlFilter = false;  // true = show only non +91 (outside India) numbers
     let activeBigBedFilter = false;  // true = show only 100+ bed leads (Healthray only)
 
     /* Accordion open state - persisted across re-renders */
-    const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false, form: false };
+    const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false };
 
     /* Period-over-period comparison: compare* mirror originalRows / dupMeta / filteredRows under the same filters */
     let compareRows = null;            // previous-period rows (+92 excluded), or null if not yet loaded/unavailable
@@ -81,16 +80,15 @@ document.addEventListener("DOMContentLoaded", () => {
             /* Unfilled Meta {{campaign.name}} or source/medium-only Google Ads clicks still count as paid */
             isAds: row => hasUtmCampaign(row) || hasPaidUtm(row),
             normalize: hrNormalize,
-            formCard: true,          // Form breakdown card + filter
-            /* "qualifier" replaces raw "bed_size"; form_id is internal */
+            /* "qualifier" replaces raw "bed_size"; form_id is internal (only read by hrNormalize) */
             dropCols: ["form_id", "bed_size"],
-            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time", "lead-form"],
+            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
             /* Standard view: Page, then Submit Time; phone / email stay in Full, Compact and the popup */
             defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
             compactCols: ["your-name", "your-email", "your-number", "submit_time"],
-            colLabels: { qualifier: "Size / Type", page: "Page", "lead-form": "Form", "your-text": "Message" },
-            mobileFields: ["your-email", "your-number", "qualifier", "partner_type", "your-college", "your-role", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "lead-form", "submit_time"],
-            copyFields: ["Your Name", "Your Number", "Your Email", "Your City", "Your Business", "Your Business Other", "Size / Type", "Speciality", "Your Speciality Other", "Your Lab Type", "Partner Type", "Hospitals Count", "Your College", "Your Role", "Message", "Form", "Page Name", "Utm Campaign", "Utm Source", "Utm Medium", "Submit Time", "User Ip"],
+            colLabels: { qualifier: "Size / Type", page: "Page", "your-text": "Message" },
+            mobileFields: ["your-email", "your-number", "qualifier", "partner_type", "your-college", "your-role", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "submit_time"],
+            copyFields: ["Your Name", "Your Number", "Your Email", "Your City", "Your Business", "Your Business Other", "Size / Type", "Speciality", "Your Speciality Other", "Your Lab Type", "Partner Type", "Hospitals Count", "Your College", "Your Role", "Message", "Page Name", "Utm Campaign", "Utm Source", "Utm Medium", "Submit Time", "User Ip"],
             pk92Cols: [["Name", "your-name"], ["Email", "your-email"], ["Phone", "your-number"], ["City", "your-city"], ["Submit Time", "submit_time"]],
             pk92ExportCols: ["your-name", "your-email", "your-number", "your-city", "your-country", "submit_time"],
             leadType: false,
@@ -113,7 +111,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 const page = getPageName(row);
                 row["page"] = page === "(unknown)" ? "" : page;
             },
-            formCard: false,         // Lead Type card already takes the sixth slot
             /* API already aliases UTM "_cf7" keys and folds "submit" into "lead-type" */
             dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit", "form_id"],
             columnOrder: ["your-name", "your-email", "phone", "lead-type", "company-website", "use-case", "employees", "call-minutes", "your-message", "form-url", "page", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
@@ -278,9 +275,8 @@ document.addEventListener("DOMContentLoaded", () => {
     function applySiteLayout() {
         const p = site();
         document.getElementById("bc-leadtype").hidden = !p.leadType;
-        document.getElementById("bc-form").hidden = !p.formCard;
         document.getElementById("cardBigBed").hidden = !p.bedCol;
-        document.querySelector(".breakdown-bar").classList.toggle("six", p.leadType || p.formCard);
+        document.querySelector(".breakdown-bar").classList.toggle("six", p.leadType);
         document.querySelector("#bc-adtype .breakdown-hdr-text strong").title = p.adsHint;
     }
     applySiteLayout();
@@ -868,7 +864,6 @@ document.addEventListener("DOMContentLoaded", () => {
             else if (dimension === "page") key = d.page;
             else if (dimension === "adtype") key = d.adtype;
             else if (dimension === "leadtype") key = row["lead-type"] || "(unknown)";
-            else if (dimension === "form") key = row["lead-form"] || "(unknown)";
             else if (dimension === "utm_campaign") key = d.campaign;
             else if (dimension === "utm_source") key = d.source;
             else key = extractUtmVal(row[dimension], dimension).trim() || "(none)";
@@ -938,7 +933,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     /* ═══ ACTIVE FILTER STATE + UNIFIED FILTERING ═══ Same filter for both periods */
     function hasActiveFilters(state) {
-        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.form || state.intl || state.bigBed);
+        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.intl || state.bigBed);
     }
 
     function getActiveFilterState() {
@@ -951,7 +946,6 @@ document.addEventListener("DOMContentLoaded", () => {
             page: activePageFilter.size ? new Set(activePageFilter) : null,
             adtype: activeAdtypeFilter,
             leadtype: activeLeadtypeFilter,
-            form: activeFormFilter,
             intl: activeIntlFilter,
             bigBed: activeBigBedFilter,
         };
@@ -991,9 +985,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (state.leadtype) {
             out = out.filter(row => row["lead-type"] === state.leadtype);
-        }
-        if (state.form) {
-            out = out.filter(row => (row["lead-form"] || "(unknown)") === state.form);
         }
         if (state.intl) {
             out = out.filter(row => D(row).intl);
@@ -1093,7 +1084,6 @@ document.addEventListener("DOMContentLoaded", () => {
         refreshBreakdownCard("bc-page", "page", "page", activePageFilter, true);
         refreshBreakdownCard("bc-adtype", "adtype", "adtype", activeAdtypeFilter);
         if (site().leadType) refreshBreakdownCard("bc-leadtype", "leadtype", "leadtype", activeLeadtypeFilter);
-        if (site().formCard) refreshBreakdownCard("bc-form", "form", "form", activeFormFilter);
     }
 
     /* ═══ TODAY CARD ═══ Today vs yesterday up to the same time */
@@ -1195,7 +1185,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (filterKey === "page") { if (activePageFilter.has(val)) activePageFilter.delete(val); else activePageFilter.add(val); }
         if (filterKey === "adtype") activeAdtypeFilter = activeAdtypeFilter === val ? null : val;
         if (filterKey === "leadtype") activeLeadtypeFilter = activeLeadtypeFilter === val ? null : val;
-        if (filterKey === "form") activeFormFilter = activeFormFilter === val ? null : val;
 
         updateFilterStrip();
 
@@ -1216,7 +1205,6 @@ document.addEventListener("DOMContentLoaded", () => {
         activePageFilter.forEach(p => chips.push({ label: `Page: ${p}`, onRemove: () => { activePageFilter.delete(p); updateFilterStrip(); applyFilters(); } }));
         if (activeAdtypeFilter) chips.push({ label: `Type: ${activeAdtypeFilter}`, onRemove: () => { activeAdtypeFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeLeadtypeFilter) chips.push({ label: `Lead: ${activeLeadtypeFilter}`, onRemove: () => { activeLeadtypeFilter = null; updateFilterStrip(); applyFilters(); } });
-        if (activeFormFilter) chips.push({ label: `Form: ${activeFormFilter}`, onRemove: () => { activeFormFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeIntlFilter) chips.push({ label: "Outside India", onRemove: () => toggleIntlFilter() });
         if (activeBigBedFilter) chips.push({ label: "100+ Beds", onRemove: () => toggleBigBedFilter() });
 
@@ -1271,7 +1259,6 @@ document.addEventListener("DOMContentLoaded", () => {
         activePageFilter.clear();
         activeAdtypeFilter = null;
         activeLeadtypeFilter = null;
-        activeFormFilter = null;
         activeIntlFilter = false;
         activeBigBedFilter = false;
         ["email", "phone", "time"].forEach(t =>
