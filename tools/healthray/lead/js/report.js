@@ -947,9 +947,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const uniqueCount = countUniquePeople(filteredRows);
         const repeats = filteredRows.length - uniqueCount;
         document.getElementById("statUniqueVal").textContent = uniqueCount;
-        document.getElementById("statUnique").title = repeats > 0
-            ? `${filteredRows.length} submissions from ${uniqueCount} people - ${repeats} ${repeats === 1 ? "is a repeat" : "are repeats"} (same email or phone in these dates)`
-            : "Every submission is a different person (no shared email or phone in these dates)";
+        /* Only shown when some leads are repeats - "209 unique people" under 209 says nothing */
+        const uniqueEl = document.getElementById("statUnique");
+        uniqueEl.hidden = repeats <= 0;
+        uniqueEl.title = `${filteredRows.length} submissions from ${uniqueCount} people - ${repeats} ${repeats === 1 ? "is a repeat" : "are repeats"} (same email or phone in these dates)`;
         refreshTodayCard();
         document.getElementById("tableHdrCount").textContent = filteredRows.length;
 
