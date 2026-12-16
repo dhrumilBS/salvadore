@@ -80,9 +80,10 @@ document.addEventListener("DOMContentLoaded", () => {
             phoneCol: "your-number",
             bedCol: "bed_size",     // these get the 100+ Beds highlight (bed-count forms only)
             pageKeys: ["page-name", "handl_url_cf7-264"],
-            adsHint: "Ads = rows with a utm_campaign value, or a paid utm_medium (cpc / ppc / paid) or *Ads utm_source even when the campaign placeholder wasn't filled in · Organic = everything else",
-            /* Unfilled Meta {{campaign.name}} or source/medium-only Google Ads clicks still count as paid */
-            isAds: row => hasUtmCampaign(row) || hasPaidUtm(row),
+            adsHint: "Ads = a utm_campaign value, a paid utm_medium (cpc / ppc / paid) or *Ads utm_source, a /ppc/ landing page (ads-only pages) or a Google Ads click id (gclid) - so an ad click whose UTM tags were lost still counts · Organic = everything else",
+            /* Unfilled Meta {{campaign.name}} or source/medium-only Google Ads clicks still count as paid; so does a
+               /ppc/ page (only ads link there) or a gclid. fbclid alone does not: Facebook adds it to unpaid post clicks too */
+            isAds: row => hasUtmCampaign(row) || hasPaidUtm(row) || isPpcLanding(row) || hasGoogleClickId(row),
             normalize: hrNormalize,
             /* "qualifier" replaces raw "bed_size"; form_id is internal (only read by hrNormalize) */
             dropCols: ["form_id", "bed_size"],
@@ -867,6 +868,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const medium = extractUtmVal(row["utm_medium"], "utm_medium").toLowerCase();
         const source = extractUtmVal(row["utm_source"], "utm_source").toLowerCase();
         return /cpc|ppc|paid|lead-search/.test(medium) || /ads$|adwords/.test(source);
+    }
+    /* Healthray /ppc/... pages are built for ad campaigns only */
+    function isPpcLanding(row) { return /^\/ppc\//i.test(getPageName(row)); }
+    /* Google Ads click id - in its own field or on the landing URL */
+    function hasGoogleClickId(row) {
+        if (String(row["gclid"] ?? "").trim()) return true;
+        return /[?&](gclid|gbraid|wbraid)=/i.test(site().pageKeys.map(k => row[k] || "").join(" "));
     }
     function getAdType(row) {
         return site().isAds(row) ? "Ads" : "Organic";

@@ -330,3 +330,4 @@ This ensures every KPI remains internally consistent and accurately reflects the
   dropdown is open or the table is scrolled deep). New leads get a green fade, a "N new leads" note, and a count in
   the tab title while the tab is hidden.
 - CSV export prefixes cells that start like a formula (`=`, `@`, `+`/`-` followed by text) with `'`; phone numbers stay as they are.
+- Healthray Ads rule also counts a /ppc/ landing page (ads-only pages) and a Google click id (gclid / gbraid / wbraid) as Ads, so an ad click whose UTM tags were lost isn't shown as Organic. fbclid alone stays Organic: Facebook adds it to unpaid post clicks too.
