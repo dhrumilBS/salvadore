@@ -239,25 +239,21 @@ body { overflow-x: clip; }
 .stat-card.dup-pk92    { --kpi: var(--dup-pk92-border); background: var(--surface-alt); border-style: dashed; box-shadow: none; }
 .stat-card.dup-pk92 .stat-value { font-size: var(--fs-xl); }
 
-/* Priority card - the one card meant to draw the eye */
+/* Priority card - a soft tint + top stripe; the strong border / ring is kept for when it IS the active filter */
 .stat-card.big-bed {
     --kpi: var(--bigbed-border);
-    border-color: color-mix(in srgb, var(--bigbed-border) 45%, var(--border));
-    background: linear-gradient(140deg, var(--bigbed-bg) 0%, var(--surface) 75%);
+    border-color: color-mix(in srgb, var(--bigbed-border) 18%, var(--border));
+    background: linear-gradient(140deg, var(--bigbed-bg) 0%, var(--surface) 55%);
 }
 .stat-card.big-bed::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--bigbed-grad-xl); }
 .stat-card.big-bed .stat-label { color: var(--bigbed-text); }
-.stat-card.big-bed.has-leads { animation: bigbed-glow 2.4s ease-in-out infinite; }
-.stat-card.big-bed.active-filter { border-color: var(--bigbed-border); background: linear-gradient(140deg, var(--bigbed-cell) 0%, var(--bigbed-bg) 100%); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bigbed-border) 25%, transparent); animation: none; }
-.bigbed-card-ico { color: #fff !important; background: var(--bigbed-grad-xl) !important; box-shadow: 0 4px 12px color-mix(in srgb, var(--bigbed-border) 40%, transparent); }
+.stat-card.big-bed.has-leads { border-color: color-mix(in srgb, var(--bigbed-border) 30%, var(--border)); }
+.stat-card.big-bed.active-filter { border-color: var(--bigbed-border); background: linear-gradient(140deg, var(--bigbed-cell) 0%, var(--bigbed-bg) 100%); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bigbed-border) 25%, transparent); }
+.bigbed-card-ico { color: #fff !important; background: var(--bigbed-grad-xl) !important; box-shadow: 0 2px 6px color-mix(in srgb, var(--bigbed-border) 25%, transparent); }
 .bigbed-split { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .bb-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 20px; white-space: nowrap; color: var(--bigbed-text); background: var(--surface); border: 1px solid color-mix(in srgb, var(--bigbed-border) 35%, transparent); }
 .bb-chip.xl { border-color: color-mix(in srgb, var(--bigbed-xl-border) 45%, transparent); }
 .bb-chip b { font-weight: 800; }
-@keyframes bigbed-glow {
-    0%, 100% { box-shadow: var(--shadow); }
-    50%      { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bigbed-border) 20%, transparent), 0 8px 22px color-mix(in srgb, var(--bigbed-border) 22%, transparent); }
-}
 
 .stat-label { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
 .stat-value { font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
