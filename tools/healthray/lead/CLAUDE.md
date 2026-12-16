@@ -304,3 +304,12 @@ This ensures every KPI remains internally consistent and accurately reflects the
   `bed_size`; `hrNormalize()` moves them to `partner_type` / `hospitals_count`.
 - Copy-lead text (`copyFields`) and the phone cards (`mobileFields`) list fields by label / key - add new form
   fields there too.
+
+## KPI comparison removed (2026-12-16)
+
+- The period-over-period % badges (e.g. "▼ -38% vs prev.") are removed from every KPI box: Real Leads, unique people,
+  Today (vs yesterday), 100+ Beds, Outside India and Dup. Email / Phone / Same Time. Management did not want a daily
+  minus on the KPI row. Do not add them back, even though the older spec above (Lead Comparison, 2026-08-04 updates) asks for them.
+- The breakdown cards' per-row ▲/▼ % badges are removed too (same reason). The previous-period data is still loaded,
+  only for the Today hint ("N by this time yesterday").
+- The "Loaded …" toast counts real leads (same as the Real Leads box) and names Pakistan / Test rows separately ("Loaded 209 leads + 1 test").

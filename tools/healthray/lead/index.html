@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="css/report.css?v=41">
+    <link rel="stylesheet" href="css/report.css?v=43">
     <script src="../../../usage/track.js" defer></script>
 </head>
 
@@ -131,12 +131,9 @@
                     </span>
                 </div>
                 <div class="stat-value accent" id="statTotal">-</div>
-                <div class="stat-delta" id="statTotalDelta" role="button" tabindex="0" title="Click for comparison details"></div>
                 <div class="stat-unique" id="statUnique">
                     <span><b id="statUniqueVal">-</b> unique people</span>
-                    <span class="stat-delta" id="statUniqueDelta"></span>
                 </div>
-                <div class="stat-delta-detail" id="statTotalDeltaDetail"></div>
             </div>
             <div class="stat-card kpi-today">
                 <div class="stat-top">
@@ -146,7 +143,6 @@
                     </span>
                 </div>
                 <div class="stat-value" id="statToday">-</div>
-                <div class="stat-delta no-suffix" id="statTodayDelta"></div>
                 <div class="stat-hint" id="statTodayHint"></div>
             </div>
             <div class="stat-card big-bed clickable" id="cardBigBed" title="Click to filter leads with 101 - 300 beds or 300+ / a group - high-value, needs extra care">
@@ -157,7 +153,6 @@
                     </span>
                 </div>
                 <div class="stat-value c-bigbed" id="statBigBed">0</div>
-                <div class="stat-delta" id="statBigBedDelta"></div>
                 <div class="bigbed-split">
                     <span class="bb-chip lg" title="101 – 300 beds">★ <b id="statBigBedLg">0</b> 101–300</span>
                     <span class="bb-chip xl" title="300+ or a group">♛ <b id="statBigBedXl">0</b> 300+ / Group</span>
@@ -171,7 +166,6 @@
                     </span>
                 </div>
                 <div class="stat-value c-intl" id="statOutsideIndia">0</div>
-                <div class="stat-delta" id="statOutsideIndiaDelta"></div>
                 <div class="stat-hint">Non +91 numbers · click to filter</div>
             </div>
             <div class="stat-card dup-pk92 clickable" id="cardDupPk92" title="Pakistan / Test data - shown highlighted in the table but excluded from analytics, click to view">
@@ -372,19 +366,16 @@
                             <button type="button" class="dup-dd-item email" id="cardDupEmail">
                                 <span class="dup-dd-check" aria-hidden="true"></span>
                                 <span class="dup-dd-label">Dup. Email</span>
-                                <span class="stat-delta" id="statDupEmailDelta"></span>
                                 <span class="dup-dd-num" id="statDupEmail">0</span>
                             </button>
                             <button type="button" class="dup-dd-item phone" id="cardDupPhone">
                                 <span class="dup-dd-check" aria-hidden="true"></span>
                                 <span class="dup-dd-label">Dup. Phone</span>
-                                <span class="stat-delta" id="statDupPhoneDelta"></span>
                                 <span class="dup-dd-num" id="statDupPhone">0</span>
                             </button>
                             <button type="button" class="dup-dd-item time" id="cardDupTime">
                                 <span class="dup-dd-check" aria-hidden="true"></span>
                                 <span class="dup-dd-label">Same Time</span>
-                                <span class="stat-delta" id="statDupTimeDelta"></span>
                                 <span class="dup-dd-num" id="statDupTime">0</span>
                             </button>
                         </div>
@@ -515,7 +506,7 @@
         <span id="toastMsg"></span>
     </div>
 
-    <script src="js/report.js?v=50"></script>
+    <script src="js/report.js?v=52"></script>
 </body>
 
 </html>

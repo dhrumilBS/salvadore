@@ -227,7 +227,7 @@ body { overflow-x: clip; }
 .stat-card.active-filter { border-color: var(--kpi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kpi) 22%, transparent), var(--shadow); }
 
 .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-basis: 100%; }
-.stat-hint, .bigbed-split, .stat-delta-detail, .stat-unique { flex-basis: 100%; }
+.stat-hint, .bigbed-split, .stat-unique { flex-basis: 100%; }
 .stat-ico { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex-shrink: 0; color: var(--kpi); background: color-mix(in srgb, var(--kpi) 12%, var(--surface)); }
 .stat-ico svg { width: 12px; height: 12px; }
 
@@ -269,25 +269,9 @@ body { overflow-x: clip; }
 .stat-value.c-intl  { color: var(--text); }
 .stat-value.c-bigbed { color: var(--bigbed-text); }
 .stat-hint { font-size: var(--fs-xs); color: var(--muted); }
-/* Real Leads: unique people + own vs-prev pill */
+/* Real Leads: unique people */
 .stat-unique { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: var(--fs-xs); color: var(--muted); cursor: help; }
 .stat-unique b { color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat-unique .stat-delta { min-height: 18px; padding: 0 6px; font-size: 10.5px; cursor: help; }
-
-/* Period-over-period delta - a small tinted pill */
-.stat-delta { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); font-weight: 700; min-height: 20px; cursor: pointer; width: fit-content; padding: 1px 8px; border-radius: 20px; font-variant-numeric: tabular-nums; }
-.stat-delta:empty { cursor: default; padding: 0; min-height: 20px; }
-.stat-delta.up    { color: var(--success-dk); background: var(--success-lt); }
-.stat-delta.down  { color: var(--danger-dk); background: var(--danger-lt); }
-.stat-delta.flat  { color: var(--muted); background: var(--surface-alt); font-weight: 600; }
-.stat-delta:not(:empty)::after { content: "vs prev."; font-weight: 500; opacity: .75; margin-left: 2px; }
-.stat-delta.no-suffix { cursor: default; }
-.stat-delta.no-suffix::after { content: none; }
-
-/* Secondary comparison detail - hidden until the delta above is clicked */
-.stat-delta-detail { display: none; font-size: var(--fs-xs); color: var(--muted); line-height: 1.6; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
-.stat-delta-detail.open { display: block; }
-.stat-delta-detail strong { color: var(--text); font-weight: 700; }
 
 /* ═══ BREAKDOWNS (collapsible, responsive grid) ═══ */
 .insights { margin-bottom: 16px; }
@@ -370,10 +354,6 @@ body { overflow-x: clip; }
     background: color-mix(in srgb, var(--bc) 12%, var(--surface)); color: var(--bc);
 }
 
-.bi-delta { font-size: 10px; font-weight: 700; flex-shrink: 0; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
-.bi-delta.up    { color: var(--success-dk); }
-.bi-delta.down  { color: var(--danger-dk); }
-.bi-delta.flat  { color: var(--muted); }
 
 @media (min-width: 1200px) { .breakdown-bar.six { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 
@@ -425,8 +405,6 @@ body { overflow-x: clip; }
 .dup-dd-item.active-filter .dup-dd-check::after { content: "✓"; font-weight: 800; }
 .dup-dd-item.active-filter { background: color-mix(in srgb, var(--dup-c) 10%, var(--surface)); }
 .dup-dd-label { flex: 1; }
-.dup-dd-item .stat-delta { min-height: 0; font-size: 10px; padding: 0 6px; }
-.dup-dd-item .stat-delta::after { content: none; }
 .dup-dd-num { min-width: 24px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--dup-c); }
 
 /* Column visibility panel (opened from the toolbar "Columns" button) */

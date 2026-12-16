@@ -29,7 +29,6 @@ document.addEventListener("DOMContentLoaded", () => {
     /* Period-over-period comparison: compare* mirror originalRows / dupMeta / filteredRows under the same filters */
     let compareRows = null;            // previous-period rows (+92 excluded), or null if not yet loaded/unavailable
     let compareDupMeta = new Map();
-    let compareFilteredRows = null;    // previous-period rows run through the current filter state
     let compareRequestId = 0;          // guards against stale async responses
     let lastPrevRange = null;          // { from, to } of the last loaded comparison period
 
@@ -294,7 +293,6 @@ document.addEventListener("DOMContentLoaded", () => {
         /* Switching source fully reloads - never mix two DBs' rows */
         compareRows = null;
         compareDupMeta = new Map();
-        compareFilteredRows = null;
         visibleCols = new Set();
         sortState = { col: null, dir: 1 };
         clearAllFilters();
@@ -380,11 +378,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     document.getElementById("pk92PanelClose").addEventListener("click", () => {
         document.getElementById("pk92Panel").classList.remove("open");
-    });
-
-    /* ═══ COMPARISON DELTA ═══ Click to expand details */
-    document.getElementById("statTotalDelta").addEventListener("click", () => {
-        document.getElementById("statTotalDeltaDetail").classList.toggle("open");
     });
 
     /* ═══ DROPDOWN COMPONENT ═══ */
@@ -485,7 +478,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 showToast(`Showing first ${data.limit.toLocaleString()} rows - narrow the date range to see all`, "error");
                 setStatus("truncated", "Truncated");
             } else {
-                showToast(`Loaded ${(data.rows || []).length} rows`, "success");
+                /* Same count as Real Leads; Pakistan / Test rows named separately */
+                const n = originalRows.length, t = pk92Rows.length;
+                showToast(`Loaded ${n} lead${n === 1 ? "" : "s"}` + (t ? ` + ${t} test` : ""), "success");
                 setStatus("live", "Live");
             }
         } catch (err) {
@@ -559,7 +554,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const myRequestId = ++compareRequestId;
         const prevRange = getPreviousRange(fromVal, toVal);
-        setDeltaLoading();
 
         try {
             const rawRows = await fetchRows(prevRange.from, prevRange.to);
@@ -574,62 +568,7 @@ document.addEventListener("DOMContentLoaded", () => {
             compareDupMeta = new Map();
         }
         lastPrevRange = prevRange;
-        compareFilteredRows = compareRows ? computeFilteredRows(compareRows, compareDupMeta, getActiveFilterState()) : null;
         refreshStats();
-    }
-
-    function setDeltaLoading() {
-        [["statTotalDelta", "statTotalDeltaDetail"]].forEach(([dId, detId]) => {
-            const el = document.getElementById(dId);
-            const det = document.getElementById(detId);
-            el.textContent = "…";
-            el.className = "stat-delta flat";
-            el.removeAttribute("title");
-            if (det) { det.innerHTML = ""; det.classList.remove("open"); }
-        });
-    }
-
-    /* Delta shows % only; details go in the tooltip / expandable panel */
-    function setDeltaText(el, cur, prev, prevRange, detailEl) {
-        if (!el) return;
-        if (prev == null || !prevRange) {
-            el.textContent = "";
-            el.className = "stat-delta";
-            el.removeAttribute("title");
-            if (detailEl) { detailEl.innerHTML = ""; detailEl.classList.remove("open"); }
-            return;
-        }
-        let arrow, cls, pctLabel;
-        if (prev === 0 && cur === 0) {
-            arrow = "▶"; cls = "flat"; pctLabel = "0%";
-        } else if (prev === 0) {
-            arrow = "▲"; cls = "up"; pctLabel = "New";
-        } else {
-            const pct = Math.round(((cur - prev) / prev) * 100);
-            arrow = pct > 0 ? "▲" : pct < 0 ? "▼" : "▶";
-            cls = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
-            pctLabel = `${pct > 0 ? "+" : ""}${pct}%`;
-        }
-        el.textContent = `${arrow} ${pctLabel}`;
-        el.className = "stat-delta " + cls;
-        el.title = `Compared with ${prevRange.from} → ${prevRange.to} · Previous period: ${prev} leads`;
-        if (detailEl) {
-            detailEl.innerHTML =
-                `Compared with<br><strong>${esc(prevRange.from)} → ${esc(prevRange.to)}</strong><br>` +
-                `Previous Period: <strong>${prev} Leads</strong>`;
-        }
-    }
-
-    /* "vs previous" badge for breakdown rows (prevMap is already filter-scoped) */
-    function buildDeltaBadge(prevMap, value, count) {
-        if (!prevMap) return "";
-        const prev = prevMap[value] || 0;
-        if (prev === 0 && count === 0) return "";
-        if (prev === 0) return `<span class="bi-delta up" title="No submissions in the previous period">new</span>`;
-        const pct = Math.round(((count - prev) / prev) * 100);
-        const cls = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
-        const arrow = pct > 0 ? "▲" : pct < 0 ? "▼" : "▶";
-        return `<span class="bi-delta ${cls}" title="Previous period: ${prev}">${arrow}${pct > 0 ? "+" : ""}${pct}%</span>`;
     }
 
     /* ═══ +92 / PAKISTAN-TEST DETECTION ═══ Removed from all analytics, shown in its own panel */
@@ -1044,40 +983,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("statBigBedXl").textContent = xlCount;
         document.getElementById("cardBigBed").classList.toggle("has-leads", bigBedCount > 0);
 
-        if (compareRows != null) {
-            setDeltaText(
-                document.getElementById("statTotalDelta"),
-                filteredRows.length, (compareFilteredRows || compareRows).length, lastPrevRange,
-                document.getElementById("statTotalDeltaDetail")
-            );
-
-            const uniqueDeltaEl = document.getElementById("statUniqueDelta");
-            setDeltaText(uniqueDeltaEl, uniqueCount, countUniquePeople(compareFilteredRows || compareRows), lastPrevRange);
-            uniqueDeltaEl.classList.add("no-suffix");
-            if (uniqueDeltaEl.title) uniqueDeltaEl.title = uniqueDeltaEl.title.replace(/ leads$/, " unique people");
-
-            const scopedPrevRows = computeFilteredRows(compareRows, compareDupMeta, nonDupState);
-            const prevDupEmailCount = scopedPrevRows.filter(row => compareDupMeta.get(row)?.email).length;
-            const prevDupPhoneCount = scopedPrevRows.filter(row => compareDupMeta.get(row)?.phone).length;
-            const prevDupTimeCount = scopedPrevRows.filter(row => compareDupMeta.get(row)?.time).length;
-            setDeltaText(document.getElementById("statDupEmailDelta"), dupEmailCount, prevDupEmailCount, lastPrevRange);
-            setDeltaText(document.getElementById("statDupPhoneDelta"), dupPhoneCount, prevDupPhoneCount, lastPrevRange);
-            setDeltaText(document.getElementById("statDupTimeDelta"), dupTimeCount, prevDupTimeCount, lastPrevRange);
-
-            const scopedPrevForIntl = computeFilteredRows(compareRows, compareDupMeta, nonIntlState);
-            const prevIntlCount = scopedPrevForIntl.filter(row => D(row).intl).length;
-            setDeltaText(document.getElementById("statOutsideIndiaDelta"), intlCount, prevIntlCount, lastPrevRange);
-
-            const prevBigBedCount = computeFilteredRows(compareRows, compareDupMeta, nonBigBedState).filter(isBigBedLead).length;
-            setDeltaText(document.getElementById("statBigBedDelta"), bigBedCount, prevBigBedCount, lastPrevRange);
-        } else {
-            ["statTotalDelta", "statUniqueDelta", "statDupEmailDelta", "statDupPhoneDelta", "statDupTimeDelta", "statOutsideIndiaDelta", "statBigBedDelta"].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) { el.textContent = ""; el.className = "stat-delta"; el.removeAttribute("title"); }
-            });
-        }
-
-        /* Breakdown cards from filteredRows / compareFilteredRows */
+        /* Breakdown cards from filteredRows */
         refreshBreakdownCard("bc-campaign", "utm_campaign", "campaign", activeCampaignFilter);
         refreshBreakdownCard("bc-source", "utm_source", "source", activeSourceFilter);
         refreshBreakdownCard("bc-date", "date", "date", activeDateFilter);
@@ -1089,7 +995,6 @@ document.addEventListener("DOMContentLoaded", () => {
     /* ═══ TODAY CARD ═══ Today vs yesterday up to the same time */
     function refreshTodayCard() {
         const valEl = document.getElementById("statToday");
-        const deltaEl = document.getElementById("statTodayDelta");
         const hintEl = document.getElementById("statTodayHint");
         const now = new Date();
         const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1098,8 +1003,6 @@ document.addEventListener("DOMContentLoaded", () => {
         const yStr = ymd(y);
         const from = document.getElementById("from").value, to = document.getElementById("to").value;
 
-        deltaEl.textContent = "";
-        deltaEl.className = "stat-delta no-suffix";
         if (todayStr < from || todayStr > to) {
             valEl.textContent = "-";
             hintEl.textContent = "Today is outside the selected dates";
@@ -1118,51 +1021,41 @@ document.addEventListener("DOMContentLoaded", () => {
             const d = parseSubmitTime(r["submit_time"]);
             return d && d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() <= cutoff;
         }).length;
-        const diff = todayCount - yCount;
-        deltaEl.textContent = diff > 0 ? `▲ +${diff}` : diff < 0 ? `▼ ${diff}` : "▶ 0";
-        deltaEl.classList.add(diff > 0 ? "up" : diff < 0 ? "down" : "flat");
         hintEl.textContent = `${yCount} by this time yesterday`;
     }
 
-    /* ═══ REFRESH BREAKDOWN CARD ═══ Items + vs-previous delta */
+    /* ═══ REFRESH BREAKDOWN CARD ═══ Items + counts (no vs-previous badges - removed 2026-12-16) */
     /* multi: counts ignore the card's own filter, so several can be picked */
     function refreshBreakdownCard(cardId, dimension, filterKey, activeVal, multi = false) {
         const card = document.getElementById(cardId);
         const list = card.querySelector(".breakdown-list");
         const uniq = card.querySelector(".breakdown-unique");
 
-        let curRows = filteredRows, prevRows = compareFilteredRows;
+        let curRows = filteredRows;
         if (multi) {
             const scope = { ...getActiveFilterState(), [filterKey]: null };
             curRows = computeFilteredRows(originalRows, dupMeta, scope);
-            prevRows = compareRows ? computeFilteredRows(compareRows, compareDupMeta, scope) : null;
         }
 
         const items = buildBreakdown(curRows, dimension);
         uniq.textContent = multi && activeVal.size ? `${activeVal.size} selected · ${items.length} unique` : `${items.length} unique`;
-
-        let prevMap = null;
-        if (prevRows) {
-            prevMap = {};
-            buildBreakdown(prevRows, dimension).forEach(({ value, count }) => { prevMap[value] = count; });
-        }
 
         const isDate = dimension === "date";
         const maxCount = Math.max(1, ...items.map(i => i.count));
         list.innerHTML = items.map(({ value, count }) => {
             const isNone = value === "(none)" || value === "(unknown)";
             const isAct = multi ? activeVal.has(value) : value === activeVal;
-            /* Dates never repeat between periods - show a volume bar, not a delta */
-            const deltaHtml = isDate
+            /* Date Wise rows get a volume bar */
+            const barHtml = isDate
                 ? `<span class="bi-bar" aria-hidden="true"><i style="width:${Math.round(count / maxCount * 100)}%"></i></span>`
-                : buildDeltaBadge(prevMap, value, count);
+                : "";
             const label = isNone ? `<em>${value}</em>` : isDate ? esc(dayLabel(value)) : esc(value);
 
             return `<div class="breakdown-item${isAct ? " active" : ""}"
                          data-filter-key="${filterKey}"
                          data-value="${esc(value)}">
                         <span class="bi-label">${label}</span>
-                        ${deltaHtml}
+                        ${barHtml}
                         <span class="bi-count">${count}</span>
                     </div>`;
         }).join("");
@@ -1276,7 +1169,6 @@ document.addEventListener("DOMContentLoaded", () => {
     function applyFilters() {
         const state = getActiveFilterState();
         filteredRows = sortRows(computeFilteredRows(originalRows, dupMeta, state));
-        compareFilteredRows = compareRows ? computeFilteredRows(compareRows, compareDupMeta, state) : null;
 
         renderBody();
         refreshStats();
