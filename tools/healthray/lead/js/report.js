@@ -26,11 +26,16 @@ document.addEventListener("DOMContentLoaded", () => {
     /* Accordion open state - persisted across re-renders */
     const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false };
 
-    /* Period-over-period comparison: compare* mirror originalRows / dupMeta / filteredRows under the same filters */
-    let compareRows = null;            // previous-period rows (+92 excluded), or null if not yet loaded/unavailable
-    let compareDupMeta = new Map();
-    let compareRequestId = 0;          // guards against stale async responses
-    let lastPrevRange = null;          // { from, to } of the last loaded comparison period
+    /* Yesterday's leads, fetched only when the range starts today - for the Today card's "by this time yesterday" */
+    let yesterdayRows = null;          // null = not needed / not loaded (+92 test data excluded)
+    let yesterdayRequestId = 0;        // guards against stale async responses
+
+    /* Live updates: silent reload every AUTO_REFRESH_MS while today is in range (see autoRefreshTick) */
+    const AUTO_REFRESH_MS = 2 * 60 * 1000;
+    let freshRows = new Set();         // rows that arrived with the last auto-refresh - highlighted briefly
+    let unseenNew = 0;                 // new leads that arrived while the tab was hidden - shown in the tab title
+    let loading = false;               // a loadData() request is in flight
+    const BASE_TITLE = document.title;
 
     /* Active data source ('landing' = Healthray, 'botphonic' = Botphonic), in its own localStorage key */
     const DB_KEY = "reportDb";
@@ -291,8 +296,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setActiveDbButton(activeDb);
 
         /* Switching source fully reloads - never mix two DBs' rows */
-        compareRows = null;
-        compareDupMeta = new Map();
+        yesterdayRows = null;
         visibleCols = new Set();
         sortState = { col: null, dir: 1 };
         clearAllFilters();
@@ -326,6 +330,9 @@ document.addEventListener("DOMContentLoaded", () => {
             tableSearch.focus();
             tableSearch.select();
         }
+    });
+    document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && document.querySelector(".dropdown-menu.open")) closeAllDropdowns();
     });
     tableSearch.addEventListener("keydown", e => {
         if (e.key !== "Escape") return;
@@ -444,17 +451,24 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("refreshBtn").addEventListener("click", loadData);
 
     /* FETCH */
-    /* Only the newest request may render */
-    async function loadData() {
+    /* Only the newest request may render. opts.silent = background auto-refresh: no loader, no dimming,
+       no "Loaded" toast - only a "N new leads" note, and a failed attempt just waits for the next one */
+    async function loadData(opts = {}) {
+        const silent = !!opts.silent;
         const mySeq = ++loadSeq;
-        compareRequestId++;                       // a comparison still in flight belongs to the old range / DB
+        yesterdayRequestId++;                     // a yesterday fetch still in flight belongs to the old range / DB
         if (loadAbort) loadAbort.abort();
         loadAbort = new AbortController();
+        loading = true;
         document.getElementById("refreshBtn").classList.add("spinning");
-        showLoader(true);
-        showLoadError(null);
-        pageEl.classList.add("is-loading");      // previous range's numbers stay visible but dimmed
-        setStatus("loading", "Loading…");
+        if (!silent) {
+            showLoader(true);
+            showLoadError(null);
+            pageEl.classList.add("is-loading");  // previous range's numbers stay visible but dimmed
+            setStatus("loading", "Loading…");
+        }
+        /* What was on screen before, to spot new leads after a silent reload */
+        const prevKeys = silent ? new Set(originalRows.map(leadKey)) : null;
         try {
             const res = await fetch("./../api/get_report.php", {
                 method: "POST",
@@ -470,22 +484,43 @@ document.addEventListener("DOMContentLoaded", () => {
             if (mySeq !== loadSeq) return;
             if (data.status !== "success") throw new Error(data.error || "API returned an error");
             pageEl.classList.remove("is-loading", "is-stale");
-            renderAll(data);
+            showLoadError(null);
+            const leadsBefore = originalRows.length;
+            const keepScroll = silent ? tableWrapEl.scrollTop : 0;
+            renderAll(data, { prevKeys });
+            if (silent) tableWrapEl.scrollTop = keepScroll;
             lastLoadedAt = Date.now();
             updateLastUpdated();
-            loadComparison();
+            loadYesterday();
+            const n = originalRows.length, t = pk92Rows.length;
             if (data.truncated) {
-                showToast(`Showing first ${data.limit.toLocaleString()} rows - narrow the date range to see all`, "error");
+                showToast(`Only the newest ${data.limit.toLocaleString()} rows were loaded - pick a shorter date range to see all`, "error");
                 setStatus("truncated", "Truncated");
+            } else if (data.skipped > 0) {
+                showToast(`${data.skipped} submission${data.skipped === 1 ? " was" : "s were"} stored in an unreadable format and could not be shown`, "error");
+                setStatus("live", "Live");
+            } else if (silent) {
+                const added = freshRows.size;
+                if (added > 0) {
+                    showToast(`${added} new lead${added === 1 ? "" : "s"}`, "success");
+                    if (document.hidden) { unseenNew += added; updateTitle(); }
+                } else if (n < leadsBefore) {
+                    /* Rows removed on the server (e.g. a test-lead cleanup) - the numbers simply follow */
+                }
+                setStatus("live", "Live");
             } else {
                 /* Same count as Real Leads; Pakistan / Test rows named separately */
-                const n = originalRows.length, t = pk92Rows.length;
                 showToast(`Loaded ${n} lead${n === 1 ? "" : "s"}` + (t ? ` + ${t} test` : ""), "success");
                 setStatus("live", "Live");
             }
         } catch (err) {
             if (mySeq !== loadSeq) return;        // superseded (incl. aborted) - the newer request owns the UI
             console.error(err);
+            if (silent) {
+                /* Keep what's on screen; the next tick tries again */
+                setStatus("error", "Offline");
+                return;
+            }
             /* Keep the previous range's cards dimmed and locked */
             pageEl.classList.remove("is-loading");
             pageEl.classList.add("is-stale");
@@ -494,10 +529,38 @@ document.addEventListener("DOMContentLoaded", () => {
             setStatus("error", "Error");
         } finally {
             if (mySeq === loadSeq) {
-                showLoader(false);
+                loading = false;
+                if (!silent) showLoader(false);
                 document.getElementById("refreshBtn").classList.remove("spinning");
             }
         }
+    }
+
+    /* Identity of a lead across reloads (the API sends no row id) */
+    function leadKey(r) {
+        return [r["submit_time"], r["your-name"], r["your-email"], getPhone(r)].map(v => String(v ?? "")).join("\u0001");
+    }
+
+    /* ═══ LIVE AUTO-REFRESH ═══ Silent reload while today is in range - never while someone is mid-task */
+    function autoRefreshTick() {
+        if (document.hidden || loading || !lastLoadedAt) return;
+        if (Date.now() - lastLoadedAt < AUTO_REFRESH_MS - 5000) return;
+        const toVal = document.getElementById("to").value;
+        if (toVal < fmt(new Date())) return;                                   // a past range doesn't change
+        if (leadModal.classList.contains("visible")) return;                   // reading a lead
+        if (document.querySelector(".dropdown-menu.open")) return;             // picking dates / exporting
+        if (renderedCount > RENDER_CHUNK || tableWrapEl.scrollTop > 400) return; // scrolled deep into the table
+        loadData({ silent: true });
+    }
+    setInterval(autoRefreshTick, 30000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        unseenNew = 0;
+        updateTitle();
+        autoRefreshTick();
+    });
+    function updateTitle() {
+        document.title = unseenNew > 0 ? `(${unseenNew}) ${BASE_TITLE}` : BASE_TITLE;
     }
 
     /* Parse get_report.php; PHP warnings / proxy pages become a readable error */
@@ -520,55 +583,33 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     document.getElementById("loadErrorRetry").addEventListener("click", loadData);
 
-    /* ═══ PERIOD-OVER-PERIOD COMPARISON ═══ Previous equal-length period, same filters */
-    function getPreviousRange(fromStr, toStr) {
-        const from = new Date(fromStr + "T00:00:00");
-        const to = new Date(toStr + "T00:00:00");
-        const rangeDays = Math.round((to - from) / 86400000) + 1;
-        const prevTo = new Date(from);
-        prevTo.setDate(prevTo.getDate() - 1);
-        const prevFrom = new Date(prevTo);
-        prevFrom.setDate(prevFrom.getDate() - (rangeDays - 1));
-        return { from: fmt(prevFrom), to: fmt(prevTo) };
-    }
-
-    async function fetchRows(from, to) {
-        const res = await fetch("./../api/get_report.php", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ db: activeDb, from, to })
-        });
-        return readJsonRows(res);
-    }
-    async function readJsonRows(res) {
-        if (!res.ok) throw new Error(`Server error - HTTP ${res.status}`);
-        const data = await readJson(res);
-        if (data.status !== "success") throw new Error(data.error || "API returned an error");
-        return data.rows || [];
-    }
-
-    async function loadComparison() {
-        const fromVal = document.getElementById("from").value;
-        const toVal = document.getElementById("to").value;
-        if (!fromVal || !toVal) return;
-
-        const myRequestId = ++compareRequestId;
-        const prevRange = getPreviousRange(fromVal, toVal);
-
+    /* ═══ YESTERDAY (Today card) ═══ Fetched only when the range starts today, so "N by this time yesterday" still works.
+       (The old full previous-period download fed the removed vs-previous badges.) */
+    async function loadYesterday() {
+        const fromVal = document.getElementById("from").value, toVal = document.getElementById("to").value;
+        const t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+        const todayStr = fmt(t), yStr = fmt(y);
+        const myRequestId = ++yesterdayRequestId;
+        yesterdayRows = null;
+        const todayIn = todayStr >= fromVal && todayStr <= toVal;
+        const yesterdayIn = yStr >= fromVal && yStr <= toVal;
+        if (!todayIn || yesterdayIn) return;
         try {
-            const rawRows = await fetchRows(prevRange.from, prevRange.to);
-            if (myRequestId !== compareRequestId) return; // a newer request superseded this one
-            /* +92 test data is excluded from the previous period too */
-            compareRows = normalizeRows(rawRows).filter(r => !isTestLead(r));
-            compareDupMeta = analyseDuplicates(compareRows);
+            const res = await fetch("./../api/get_report.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ db: activeDb, from: yStr, to: yStr })
+            });
+            const data = await readJson(res);
+            if (myRequestId !== yesterdayRequestId) return;   // a newer load superseded this one
+            if (data.status !== "success") throw new Error(data.error || "API returned an error");
+            yesterdayRows = normalizeRows(data.rows || []).filter(r => !isTestLead(r));
         } catch (err) {
-            console.error("Comparison fetch failed", err);
-            if (myRequestId !== compareRequestId) return;
-            compareRows = null;
-            compareDupMeta = new Map();
+            console.error("Yesterday fetch failed", err);
+            if (myRequestId !== yesterdayRequestId) return;
+            yesterdayRows = null;
         }
-        lastPrevRange = prevRange;
-        refreshStats();
+        refreshTodayCard();
     }
 
     /* ═══ +92 / PAKISTAN-TEST DETECTION ═══ Removed from all analytics, shown in its own panel */
@@ -588,6 +629,44 @@ document.addEventListener("DOMContentLoaded", () => {
     function isNonIndiaNumber(v) {
         const k = phoneKey(v);
         return k != null && !k.startsWith("91");
+    }
+
+    /* Country from the phone dial code (longest match: 3, 2, then 1 digit). The form's own country field is rarely filled */
+    const DIAL_COUNTRIES = {
+        1: "USA / Canada", 7: "Russia", 77: "Kazakhstan",
+        20: "Egypt", 27: "South Africa", 30: "Greece", 31: "Netherlands", 32: "Belgium", 33: "France", 34: "Spain",
+        36: "Hungary", 39: "Italy", 40: "Romania", 41: "Switzerland", 43: "Austria", 44: "UK", 45: "Denmark",
+        46: "Sweden", 47: "Norway", 48: "Poland", 49: "Germany", 51: "Peru", 52: "Mexico", 53: "Cuba",
+        54: "Argentina", 55: "Brazil", 56: "Chile", 57: "Colombia", 58: "Venezuela", 60: "Malaysia",
+        61: "Australia", 62: "Indonesia", 63: "Philippines", 64: "New Zealand", 65: "Singapore", 66: "Thailand",
+        81: "Japan", 82: "South Korea", 84: "Vietnam", 86: "China", 90: "Turkey", 92: "Pakistan",
+        93: "Afghanistan", 94: "Sri Lanka", 95: "Myanmar", 98: "Iran",
+        211: "South Sudan", 212: "Morocco", 213: "Algeria", 216: "Tunisia", 218: "Libya", 220: "Gambia",
+        221: "Senegal", 223: "Mali", 224: "Guinea", 225: "Côte d’Ivoire", 226: "Burkina Faso", 227: "Niger",
+        228: "Togo", 229: "Benin", 230: "Mauritius", 231: "Liberia", 232: "Sierra Leone", 233: "Ghana",
+        234: "Nigeria", 235: "Chad", 237: "Cameroon", 238: "Cape Verde", 241: "Gabon", 242: "Congo",
+        243: "DR Congo", 244: "Angola", 248: "Seychelles", 249: "Sudan", 250: "Rwanda", 251: "Ethiopia",
+        252: "Somalia", 253: "Djibouti", 254: "Kenya", 255: "Tanzania", 256: "Uganda", 257: "Burundi",
+        258: "Mozambique", 260: "Zambia", 261: "Madagascar", 263: "Zimbabwe", 264: "Namibia", 265: "Malawi",
+        266: "Lesotho", 267: "Botswana", 268: "Eswatini", 291: "Eritrea",
+        351: "Portugal", 352: "Luxembourg", 353: "Ireland", 354: "Iceland", 355: "Albania", 356: "Malta",
+        357: "Cyprus", 358: "Finland", 359: "Bulgaria", 370: "Lithuania", 371: "Latvia", 372: "Estonia",
+        373: "Moldova", 374: "Armenia", 375: "Belarus", 380: "Ukraine", 381: "Serbia", 385: "Croatia",
+        386: "Slovenia", 420: "Czechia", 421: "Slovakia", 673: "Brunei", 675: "Papua New Guinea", 679: "Fiji",
+        852: "Hong Kong", 855: "Cambodia", 856: "Laos", 880: "Bangladesh", 886: "Taiwan",
+        960: "Maldives", 961: "Lebanon", 962: "Jordan", 963: "Syria", 964: "Iraq", 965: "Kuwait",
+        966: "Saudi Arabia", 967: "Yemen", 968: "Oman", 970: "Palestine", 971: "UAE", 972: "Israel",
+        973: "Bahrain", 974: "Qatar", 975: "Bhutan", 976: "Mongolia", 977: "Nepal", 992: "Tajikistan",
+        993: "Turkmenistan", 994: "Azerbaijan", 995: "Georgia", 996: "Kyrgyzstan", 998: "Uzbekistan",
+    };
+    function phoneCountry(v) {
+        const k = phoneKey(v);
+        if (k == null) return "Other";
+        for (const len of [3, 2, 1]) {
+            const name = DIAL_COUNTRIES[k.slice(0, len)];
+            if (name) return name;
+        }
+        return "Other";
     }
 
     /* 100+ beds = "101 – 300" or "300+ / group", matched loosely. Healthray only */
@@ -824,7 +903,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /* RENDER ALL  (called once per loadData) */
-    function renderAll(data) {
+    function renderAll(data, opts = {}) {
         allRows = normalizeRows(data.rows || []);
         allRowIndex = new Map(allRows.map((r, i) => [r, i]));
         allColumns = siteColumns(data.allColumns || [], allRows);
@@ -838,10 +917,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (visibleCols.size === 0) visibleCols = new Set(defaultShowCols);
 
+        /* New since the last silent reload - highlighted for a few seconds */
+        freshRows = opts.prevKeys ? new Set(originalRows.filter(r => !opts.prevKeys.has(leadKey(r)))) : new Set();
+
         buildPills();
         updateActivePreset();
         renderHead();
-        filteredRows = sortRows([...originalRows]);
+        /* Filters, search and sort stay on across reloads and date changes - apply them to the new rows.
+           A Date filter for a day outside the new range would show nothing, so it is dropped */
+        const fromVal = document.getElementById("from").value, toVal = document.getElementById("to").value;
+        if (activeDateFilter && (activeDateFilter < fromVal || activeDateFilter > toVal)) { activeDateFilter = null; updateFilterStrip(); }
+        filteredRows = sortRows(computeFilteredRows(originalRows, dupMeta, getActiveFilterState()));
         renderBody();
         renderPk92Panel();
         refreshStats();          // stat cards + breakdown cards
@@ -971,8 +1057,10 @@ document.addEventListener("DOMContentLoaded", () => {
         /* Outside India count: every other filter applies */
         const nonIntlState = { ...state, intl: false };
         const scopedForIntl = computeFilteredRows(originalRows, dupMeta, nonIntlState);
-        const intlCount = scopedForIntl.filter(row => D(row).intl).length;
+        const intlRows = scopedForIntl.filter(row => D(row).intl);
+        const intlCount = intlRows.length;
         document.getElementById("statOutsideIndia").textContent = intlCount;
+        renderIntlCountries(intlRows);
 
         /* 100+ Beds count: same scoping as Outside India */
         const nonBigBedState = { ...state, bigBed: false };
@@ -993,6 +1081,20 @@ document.addEventListener("DOMContentLoaded", () => {
         if (site().leadType) refreshBreakdownCard("bc-leadtype", "leadtype", "leadtype", activeLeadtypeFilter);
     }
 
+    /* Outside India card: every country as a chip */
+    function renderIntlCountries(rows) {
+        const wrap = document.getElementById("statIntlCountries");
+        const hint = document.getElementById("statIntlHint");
+        const counts = {};
+        rows.forEach(r => { const c = phoneCountry(getPhone(r)); counts[c] = (counts[c] || 0) + 1; });
+        /* Every country, most leads first; "Other" (unknown code) always last */
+        const list = Object.entries(counts).sort((a, b) => (a[0] === "Other") - (b[0] === "Other") || b[1] - a[1] || a[0].localeCompare(b[0]));
+        wrap.hidden = !list.length;
+        hint.hidden = !!list.length;
+        wrap.innerHTML = list.map(([c, n]) => `<span class="ic-chip">${esc(c)} <b>${n}</b></span>`).join("");
+        wrap.title = list.length ? "Country from the phone dial code · click to filter" : "";
+    }
+
     /* ═══ TODAY CARD ═══ Today vs yesterday up to the same time */
     function refreshTodayCard() {
         const valEl = document.getElementById("statToday");
@@ -1009,12 +1111,12 @@ document.addEventListener("DOMContentLoaded", () => {
             hintEl.textContent = "Today is outside the selected dates";
             return;
         }
-        const pool = compareRows ? originalRows.concat(compareRows) : originalRows;
+        const pool = yesterdayRows ? originalRows.concat(yesterdayRows) : originalRows;
         const todayCount = pool.filter(r => D(r).date === todayStr).length;
         valEl.textContent = todayCount;
 
-        /* Yesterday is only known if it's in the loaded range or the comparison period */
-        const haveYesterday = yStr >= from || (compareRows && lastPrevRange && yStr >= lastPrevRange.from);
+        /* Yesterday is known if it's in the loaded range or loadYesterday() fetched it */
+        const haveYesterday = yStr >= from || !!yesterdayRows;
         if (!haveYesterday) { hintEl.textContent = "Leads since midnight"; return; }
         const cutoff = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
         const yCount = pool.filter(r => {
@@ -1095,7 +1197,7 @@ document.addEventListener("DOMContentLoaded", () => {
         activeDupFilters.forEach(t => chips.push({ label: dupLabels[t], onRemove: () => toggleDupFilter(t) }));
         if (activeCampaignFilter) chips.push({ label: `Campaign: ${activeCampaignFilter}`, onRemove: () => { activeCampaignFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeSourceFilter) chips.push({ label: `Source: ${activeSourceFilter}`, onRemove: () => { activeSourceFilter = null; updateFilterStrip(); applyFilters(); } });
-        if (activeDateFilter) chips.push({ label: `Date: ${activeDateFilter}`, onRemove: () => { activeDateFilter = null; updateFilterStrip(); applyFilters(); } });
+        if (activeDateFilter) chips.push({ label: `Date: ${dayLabel(activeDateFilter)}`, onRemove: () => { activeDateFilter = null; updateFilterStrip(); applyFilters(); } });
         activePageFilter.forEach(p => chips.push({ label: `Page: ${p}`, onRemove: () => { activePageFilter.delete(p); updateFilterStrip(); applyFilters(); } }));
         if (activeAdtypeFilter) chips.push({ label: `Type: ${activeAdtypeFilter}`, onRemove: () => { activeAdtypeFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeLeadtypeFilter) chips.push({ label: `Lead: ${activeLeadtypeFilter}`, onRemove: () => { activeLeadtypeFilter = null; updateFilterStrip(); applyFilters(); } });
@@ -1346,7 +1448,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return `<td data-col="${esc(col)}"${rowAttr} class="${cls}" title="${esc(rawValue(col, row))}" style="${hidden ? "display:none" : ""}">${cellHtml ?? formatCell(col, row[col])}${dupTag}</td>`;
         }).join("");
 
-        return `<tr class="${rowCls}">${cells}</tr>`;
+        return `<tr class="${rowCls}${freshRows.has(row) ? " is-new" : ""}">${cells}</tr>`;
     }
 
     /* ═══ MOBILE CARD-PER-ROW VIEW ═══ Same data as the table; CSS picks which shows */
@@ -1368,7 +1470,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return `<div class="m-card-row"><span class="k">${esc(formatCol(c))}</span><span class="v">${formatValue(c, row[c])}${also}</span></div>`;
         }).join("");
 
-        return `<div class="m-card ${rowCls}">
+        return `<div class="m-card ${rowCls}${freshRows.has(row) ? " is-new" : ""}">
             <div class="m-card-hdr">
                 <span class="m-card-name" data-row="${rowIdx}">${esc(row["your-name"] || row["your-email"] || "(no name)")}</span>
                 <div class="m-card-tags">${tags}</div>
@@ -1810,7 +1912,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function csvEsc(v) {
-        const s = String(v ?? "");
+        let s = String(v ?? "");
+        /* Form input is untrusted: a cell Excel / Sheets would run as a formula (=, @, or +/- followed by
+           text, e.g. "=HYPERLINK(...)") gets a leading ' so it stays text. Phone numbers like "+91 98…" are left alone */
+        if (/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && /[^\d\s().+-]/.test(s))) s = "'" + s;
         if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
         return s;
     }

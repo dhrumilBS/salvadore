@@ -207,6 +207,12 @@ body { overflow-x: clip; }
 
 /* ═══ KPI ROW ═══ */
 .stat-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+/* Desktop: the main boxes share the row; Pakistan / Test is a narrow box at the end (and a hidden box leaves no gap) */
+@media (min-width: 1200px) {
+    .stat-bar { display: flex; }
+    .stat-bar > .stat-card { flex: 1 1 0; min-width: 0; }
+    .stat-bar > .stat-card.dup-pk92 { flex: 0 0 160px; }
+}
 
 .stat-card {
     --kpi: var(--primary);
@@ -221,6 +227,7 @@ body { overflow-x: clip; }
     cursor: default;
     overflow: hidden;
 }
+.stat-card[hidden] { display: none; }
 /* No hover lift - card stays in line with the row */
 .stat-card.clickable { cursor: pointer; transition: box-shadow .15s, border-color .15s; }
 .stat-card.clickable:hover { box-shadow: var(--shadow-lg); border-color: color-mix(in srgb, var(--kpi) 45%, var(--border)); }
@@ -235,6 +242,11 @@ body { overflow-x: clip; }
 .stat-card.kpi-today   { --kpi: var(--success); }
 .stat-card.dup-intl    { --kpi: var(--dup-intl-border); }
 .stat-card.dup-intl.active-filter { background: var(--dup-intl-bg); }
+/* Outside India: top countries (from the phone dial code) as small chips */
+.stat-hint[hidden], .intl-split[hidden] { display: none; }
+.intl-split { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.ic-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 20px; white-space: nowrap; color: var(--dup-intl-text); background: var(--surface); border: 1px solid color-mix(in srgb, var(--dup-intl-border) 30%, transparent); }
+.ic-chip b { font-weight: 800; }
 /* Pakistan / Test - deliberately quieter */
 .stat-card.dup-pk92    { --kpi: var(--dup-pk92-border); background: var(--surface-alt); border-style: dashed; box-shadow: none; }
 .stat-card.dup-pk92 .stat-value { font-size: var(--fs-xl); }
@@ -525,6 +537,9 @@ thead th.sort-asc .sort-ind, thead th.sort-desc .sort-ind { opacity: 1; color: v
 tbody tr { background: var(--surface); transition: background .12s; }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-alt) 70%, var(--surface)); }
 tbody tr:hover { background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+/* Arrived with the last auto-refresh: a green wash that fades out */
+@keyframes row-new { 0%, 40% { background-color: color-mix(in srgb, var(--success) 18%, var(--surface)); } 100% { background-color: transparent; } }
+tr.is-new td, .m-card.is-new { animation: row-new 8s ease-out; }
 tbody td { padding: 9px 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; border-bottom: 1px solid var(--border); }
 tbody tr:last-child td { border-bottom: none; }
 
@@ -604,7 +619,8 @@ table.wide tr.big-bed td:first-child { animation: none; }   /* pinned first colu
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .stat-card.big-bed.has-leads, .bigbed-badge::after, .bed-pill::after, tr.big-bed td:first-child, .status-dot { animation: none; }
+    .bigbed-badge::after, .bed-pill::after, tr.big-bed td:first-child, .status-dot { animation: none; }
+    tr.is-new td, .m-card.is-new { animation: none; background-color: color-mix(in srgb, var(--success) 10%, var(--surface)); }
 }
 
 /* Special cell types */

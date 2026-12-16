@@ -313,3 +313,20 @@ This ensures every KPI remains internally consistent and accurately reflects the
 - The breakdown cards' per-row ▲/▼ % badges are removed too (same reason). The previous-period data is still loaded,
   only for the Today hint ("N by this time yesterday").
 - The "Loaded …" toast counts real leads (same as the Real Leads box) and names Pakistan / Test rows separately ("Loaded 209 leads + 1 test").
+
+## Data accuracy + live updates (2026-12-16)
+
+- **Dates are IST, and the API filters on each lead's IST time.** `created_date` is not always IST: Healthray logged
+  it in IST (with `submit_time` in UTC) until lead id 18360 (16 Jun 2026 19:29 IST), then UTC (with `submit_time` IST).
+  Botphonic is UTC throughout. Filtering on raw `created_date` shifted every range by 5½ h ("Today" missed 00:00–05:30
+  IST). `get_report.php` computes `lead_ist` per row (`$UTC_FROM_ID`) and filters on that; Healthray rows from before
+  the switch get `submit_time` = their IST time so the table shows the right time / day. If a site's clock changes
+  again, add the first affected id there.
+- The API returns up to 50,000 rows (6 months of Healthray is ~10,000; the old 10,000 cap cut off the oldest),
+  gzipped, and reports `skipped` (rows with unreadable `form_data`) so the page can warn.
+- Filters, search and sort stay on across Refresh and date changes (they used to show as chips but stop applying).
+- The previous-period download is gone; only yesterday is fetched, and only when the range starts today (Today card hint).
+- **Live:** while today is in the range, the page reloads silently every 2 minutes (not while a lead is open, a
+  dropdown is open or the table is scrolled deep). New leads get a green fade, a "N new leads" note, and a count in
+  the tab title while the tab is hidden.
+- CSV export prefixes cells that start like a formula (`=`, `@`, `+`/`-` followed by text) with `'`; phone numbers stay as they are.

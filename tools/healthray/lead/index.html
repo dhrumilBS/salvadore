@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="css/report.css?v=45">
+    <link rel="stylesheet" href="css/report.css?v=50">
     <script src="../../../usage/track.js" defer></script>
 </head>
 
@@ -110,7 +110,7 @@
         </div>
 
         <!-- Status + refresh in one: dot = live / loading / truncated / error, click reloads -->
-        <button type="button" class="status-btn" id="refreshBtn" title="Reload leads for the selected dates">
+        <button type="button" class="status-btn" id="refreshBtn" title="Updates by itself every 2 minutes while today is in the date range (new leads are highlighted) · click to reload now">
             <span class="status-dot" id="statusBadge" data-state="loading"></span>
             <span class="status-text"><span id="statusText">Loading…</span><span id="lastUpdated"></span></span>
             <svg class="status-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -166,7 +166,8 @@
                     </span>
                 </div>
                 <div class="stat-value c-intl" id="statOutsideIndia">0</div>
-                <div class="stat-hint">Non +91 numbers · click to filter</div>
+                <div class="stat-hint" id="statIntlHint">Non +91 numbers · click to filter</div>
+                <div class="intl-split" id="statIntlCountries" hidden></div>
             </div>
             <div class="stat-card dup-pk92 clickable" id="cardDupPk92" title="Pakistan / Test data - shown highlighted in the table but excluded from analytics, click to view">
                 <div class="stat-top">
@@ -176,7 +177,7 @@
                     </span>
                 </div>
                 <div class="stat-value c-pk92" id="statDupPk92">0</div>
-                <div class="stat-hint">Not counted · click to view</div>
+                <div class="stat-hint">Not counted</div>
             </div>
         </section>
 
@@ -506,7 +507,7 @@
         <span id="toastMsg"></span>
     </div>
 
-    <script src="js/report.js?v=53"></script>
+    <script src="js/report.js?v=57"></script>
 </body>
 
 </html>
