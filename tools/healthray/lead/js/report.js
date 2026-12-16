@@ -80,10 +80,11 @@ document.addEventListener("DOMContentLoaded", () => {
             phoneCol: "your-number",
             bedCol: "bed_size",     // these get the 100+ Beds highlight (bed-count forms only)
             pageKeys: ["page-name", "handl_url_cf7-264"],
-            adsHint: "Ads = a utm_campaign value, a paid utm_medium (cpc / ppc / paid) or *Ads utm_source, a /ppc/ landing page (ads-only pages) or a Google Ads click id (gclid) - so an ad click whose UTM tags were lost still counts · Organic = everything else",
+            adsHint: "Ads = a utm_campaign value, a paid utm_medium (cpc / ppc / paid) or *Ads utm_source, a /ppc/ landing page (ads-only pages) or an ad click id (Google gclid, Facebook / Instagram fbclid) - so an ad click whose UTM tags were lost still counts · Organic = everything else",
             /* Unfilled Meta {{campaign.name}} or source/medium-only Google Ads clicks still count as paid; so does a
-               /ppc/ page (only ads link there) or a gclid. fbclid alone does not: Facebook adds it to unpaid post clicks too */
-            isAds: row => hasUtmCampaign(row) || hasPaidUtm(row) || isPpcLanding(row) || hasGoogleClickId(row),
+               /ppc/ page (only ads link there) or an ad click id. fbclid counts too (team decision, 2026-12-16):
+               Healthray doesn't post site links from its Facebook page, so a Facebook / Instagram click is an ad */
+            isAds: row => hasUtmCampaign(row) || hasPaidUtm(row) || isPpcLanding(row) || hasAdClickId(row),
             normalize: hrNormalize,
             /* "qualifier" replaces raw "bed_size"; form_id is internal (only read by hrNormalize) */
             dropCols: ["form_id", "bed_size"],
@@ -871,10 +872,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     /* Healthray /ppc/... pages are built for ad campaigns only */
     function isPpcLanding(row) { return /^\/ppc\//i.test(getPageName(row)); }
-    /* Google Ads click id - in its own field or on the landing URL */
-    function hasGoogleClickId(row) {
-        if (String(row["gclid"] ?? "").trim()) return true;
-        return /[?&](gclid|gbraid|wbraid)=/i.test(site().pageKeys.map(k => row[k] || "").join(" "));
+    /* Ad click id - Google (gclid / gbraid / wbraid) or Facebook / Instagram (fbclid), in its own field or on the landing URL */
+    function hasAdClickId(row) {
+        if (String(row["gclid"] ?? "").trim() || String(row["fbclid"] ?? "").trim()) return true;
+        return /[?&](gclid|gbraid|wbraid|fbclid)=/i.test(site().pageKeys.map(k => row[k] || "").join(" "));
     }
     function getAdType(row) {
         return site().isAds(row) ? "Ads" : "Organic";
