@@ -58,7 +58,7 @@ $toTs   = $to   . ' 23:59:59';
 
 /* ── Safe query using prepared statement ── */
 $stmt = $conn->prepare(
-    "SELECT form_id, form_data, created_date, lead_ist
+    "SELECT id, form_id, form_data, created_date, lead_ist
      FROM (
          SELECT id, form_id, form_data, created_date,
                 DATE_ADD(created_date, INTERVAL IF(id >= ?, 330, 0) MINUTE) AS lead_ist
@@ -103,6 +103,7 @@ while ($r = $result->fetch_assoc()) {
     if (!is_array($decoded)) { $skipped++; continue; }
     $decoded['created_date'] = $r['created_date'];
     $decoded['form_id'] = (int)$r['form_id'];   // internal: Healthray's Size / Type column reads it
+    $decoded['lead_id'] = (int)$r['id'];        // internal: the log row id (real-lead overrides, new-lead detection)
     /* Healthray before the switch: submit_time was UTC, but the page reads Healthray's submit_time as IST -
        use the row's IST time so old leads show the right time and day. (Botphonic's submit_time is UTC and
        the page converts it, so it is left as logged.) */

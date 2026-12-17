@@ -87,7 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
             isAds: row => hasUtmCampaign(row) || hasPaidUtm(row) || isPpcLanding(row) || hasAdClickId(row),
             normalize: hrNormalize,
             /* "qualifier" replaces raw "bed_size"; form_id is internal (only read by hrNormalize) */
-            dropCols: ["form_id", "bed_size"],
+            dropCols: ["form_id", "lead_id", "bed_size"],
             columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
             /* Standard view: Page, then Submit Time; phone / email stay in Full, Compact and the popup */
             defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
@@ -118,7 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 row["page"] = page === "(unknown)" ? "" : page;
             },
             /* API already aliases UTM "_cf7" keys and folds "submit" into "lead-type" */
-            dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit", "form_id"],
+            dropCols: ["utm_campaign_cf7", "utm_source_cf7", "utm_medium_cf7", "gclid_cf7", "submit", "form_id", "lead_id"],
             columnOrder: ["your-name", "your-email", "phone", "lead-type", "company-website", "use-case", "employees", "call-minutes", "your-message", "form-url", "page", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
             defaultShow: ["your-name", "your-email", "phone", "lead-type", "use-case", "employees", "form-url", "utm_source", "utm_medium", "utm_campaign", "submit_time"],
             compactCols: ["your-name", "your-email", "phone", "lead-type", "submit_time"],
@@ -538,8 +538,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    /* Identity of a lead across reloads (the API sends no row id) */
+    /* Identity of a lead across reloads: the log row id (lead_id), or its contents if an old API sent none */
     function leadKey(r) {
+        if (r["lead_id"]) return "id:" + r["lead_id"];
         return [r["submit_time"], r["your-name"], r["your-email"], getPhone(r)].map(v => String(v ?? "")).join("\u0001");
     }
 
@@ -620,8 +621,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const cleaned = String(v).trim().replace(/[\s\-().]/g, "");
         return /^(\+92|0092)/.test(cleaned);
     }
+    /* Real leads that look like test data - never treated as Pakistan / Test. Keyed by log row id (lead_id) per site */
+    const REAL_LEAD_IDS = {
+        landing: new Set([26289]),   // "Dr. viral test" (23 Nov 2026) - a real lead, confirmed by the team
+    };
     /* Pakistan / Test = +92 number, @bigscal.com email, or "test" in the name */
     function isTestLead(row) {
+        if (REAL_LEAD_IDS[activeDb]?.has(Number(row["lead_id"]))) return false;
         if (isPk92Number(getPhone(row))) return true;
         if (/@bigscal\.com\s*$/i.test(String(row["your-email"] ?? ""))) return true;
         return /\btest\b/i.test(String(row["your-name"] ?? ""));

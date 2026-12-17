@@ -331,3 +331,4 @@ This ensures every KPI remains internally consistent and accurately reflects the
   the tab title while the tab is hidden.
 - CSV export prefixes cells that start like a formula (`=`, `@`, `+`/`-` followed by text) with `'`; phone numbers stay as they are.
 - Healthray Ads rule also counts a /ppc/ landing page (ads-only pages) and a ad click id as Ads - Google (gclid / gbraid / wbraid) or Facebook / Instagram (fbclid) - so an ad click whose UTM tags were lost isn't shown as Organic. fbclid counts by team decision (2026-12-16): Healthray doesn't post site links from its Facebook page.
+- Real-lead overrides: `REAL_LEAD_IDS` in js/report.js lists log row ids (`lead_id`, sent by the API, hidden) that look like test data but are real - e.g. 26289 "Dr. viral test". They are counted as real leads, never Pakistan / Test.
