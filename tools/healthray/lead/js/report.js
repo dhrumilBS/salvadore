@@ -22,6 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let activeLeadtypeFilter = null;  // 'Demo Request' | 'Email Signup' | null (Botphonic only)
     let activeIntlFilter = false;  // true = show only non +91 (outside India) numbers
     let activeBigBedFilter = false;  // true = show only 100+ bed leads (Healthray only)
+    let activeCountryFilter = null;  // country name from the phone dial code ("Myanmar") | null - set by the Outside India chips
 
     /* Accordion open state - persisted across re-renders */
     const breakdownOpen = { campaign: false, source: false, date: false, page: false, adtype: false, leadtype: false };
@@ -378,6 +379,13 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("cardDupPhone").addEventListener("click", () => toggleDupFilter("phone"));
     document.getElementById("cardDupTime").addEventListener("click", () => toggleDupFilter("time"));
     document.getElementById("cardOutsideIndia").addEventListener("click", toggleIntlFilter);
+    /* A country chip filters to that country (click again to clear) - it must not also toggle the card's Outside India filter */
+    document.getElementById("statIntlCountries").addEventListener("click", e => {
+        const chip = e.target.closest("[data-country]");
+        if (!chip) return;
+        e.stopPropagation();
+        setCountryFilter(activeCountryFilter === chip.dataset.country ? null : chip.dataset.country);
+    });
     document.getElementById("cardBigBed").addEventListener("click", toggleBigBedFilter);
     document.getElementById("clearDupFilter").addEventListener("click", () => { clearAllFilters(); applyFilters(); });
 
@@ -616,10 +624,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /* ═══ +92 / PAKISTAN-TEST DETECTION ═══ Removed from all analytics, shown in its own panel */
+    /* Same reading as phoneKey(): "+92…" / "0092…" is Pakistan, but "+9212345678" (an Indian mobile missing 91) is not */
     function isPk92Number(v) {
-        if (v == null || v === "") return false;
-        const cleaned = String(v).trim().replace(/[\s\-().]/g, "");
-        return /^(\+92|0092)/.test(cleaned);
+        const k = phoneKey(v);
+        return k != null && k.startsWith("92");
     }
     /* Real leads that look like test data - never treated as Pakistan / Test. Keyed by log row id (lead_id) per site */
     const REAL_LEAD_IDS = {
@@ -714,6 +722,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 page: getPageName(row),
                 adtype: getAdType(row),
                 intl: isNonIndiaNumber(getPhone(row)),
+                country: phoneCountry(getPhone(row)),
                 bed: bedTier(row),
                 hay: null,       // search text, built on first search
             };
@@ -829,6 +838,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (d.startsWith("00")) d = d.slice(2);                                // 0091… / 0044…
             else if (d.length === 11 && d[0] === "0") d = "91" + d.slice(1);       // 098765 43210
             else if (d.length === 10) d = "91" + d;                                // 9876543210
+        } else if (d.length === 10 && /^[6-9]/.test(d) && !/^6[05]/.test(d)) {
+            /* "+9584550985" = an Indian mobile typed with "+" but no 91 - not Myanmar (+95). Real 10-digit
+               foreign numbers that start 6-9 (Singapore +65, Malaysia +60) are left alone */
+            d = "91" + d;
         }
         return d;
     }
@@ -973,7 +986,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     /* ═══ ACTIVE FILTER STATE + UNIFIED FILTERING ═══ Same filter for both periods */
     function hasActiveFilters(state) {
-        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.intl || state.bigBed);
+        return !!(state.keyword || (state.dupFilters && state.dupFilters.size) || state.source || state.campaign || state.date || state.page || state.adtype || state.leadtype || state.intl || state.bigBed || state.country);
     }
 
     function getActiveFilterState() {
@@ -988,6 +1001,7 @@ document.addEventListener("DOMContentLoaded", () => {
             leadtype: activeLeadtypeFilter,
             intl: activeIntlFilter,
             bigBed: activeBigBedFilter,
+            country: activeCountryFilter,
         };
     }
 
@@ -1032,6 +1046,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (state.bigBed) {
             out = out.filter(isBigBedLead);
         }
+        if (state.country) {
+            out = out.filter(row => D(row).intl && D(row).country === state.country);
+        }
         return out;
     }
 
@@ -1070,7 +1087,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("dupDdToggle").classList.toggle("has-dups", dupAnyCount > 0);
 
         /* Outside India count: every other filter applies */
-        const nonIntlState = { ...state, intl: false };
+        const nonIntlState = { ...state, intl: false, country: null };
         const scopedForIntl = computeFilteredRows(originalRows, dupMeta, nonIntlState);
         const intlRows = scopedForIntl.filter(row => D(row).intl);
         const intlCount = intlRows.length;
@@ -1106,8 +1123,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const list = Object.entries(counts).sort((a, b) => (a[0] === "Other") - (b[0] === "Other") || b[1] - a[1] || a[0].localeCompare(b[0]));
         wrap.hidden = !list.length;
         hint.hidden = !!list.length;
-        wrap.innerHTML = list.map(([c, n]) => `<span class="ic-chip">${esc(c)} <b>${n}</b></span>`).join("");
-        wrap.title = list.length ? "Country from the phone dial code · click to filter" : "";
+        wrap.innerHTML = list.map(([c, n]) => {
+            const on = c === activeCountryFilter;
+            return `<button type="button" class="ic-chip${on ? " active" : ""}" data-country="${esc(c)}" aria-pressed="${on}" title="${on ? "Showing only " + esc(c) + " - click to show all" : "Show only leads from " + esc(c)}">${esc(c)} <b>${n}</b></button>`;
+        }).join("");
+        wrap.title = list.length ? "Country from the phone dial code · click a country to see its leads" : "";
     }
 
     /* ═══ TODAY CARD ═══ Today vs yesterday up to the same time */
@@ -1218,6 +1238,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (activeLeadtypeFilter) chips.push({ label: `Lead: ${activeLeadtypeFilter}`, onRemove: () => { activeLeadtypeFilter = null; updateFilterStrip(); applyFilters(); } });
         if (activeIntlFilter) chips.push({ label: "Outside India", onRemove: () => toggleIntlFilter() });
         if (activeBigBedFilter) chips.push({ label: "100+ Beds", onRemove: () => toggleBigBedFilter() });
+        if (activeCountryFilter) chips.push({ label: `Country: ${activeCountryFilter}`, onRemove: () => setCountryFilter(null) });
 
         if (chips.length === 0) {
             filterStrip.classList.remove("visible");
@@ -1262,6 +1283,13 @@ document.addEventListener("DOMContentLoaded", () => {
         applyFilters();
     }
 
+    /* Country chip filter - plain AND filter like Outside India */
+    function setCountryFilter(country) {
+        activeCountryFilter = country;
+        updateFilterStrip();
+        applyFilters();
+    }
+
     function clearAllFilters() {
         activeDupFilters.clear();
         activeCampaignFilter = null;
@@ -1272,6 +1300,7 @@ document.addEventListener("DOMContentLoaded", () => {
         activeLeadtypeFilter = null;
         activeIntlFilter = false;
         activeBigBedFilter = false;
+        activeCountryFilter = null;
         ["email", "phone", "time"].forEach(t =>
             document.getElementById(`cardDup${cap(t)}`).classList.remove("active-filter")
         );
@@ -1626,7 +1655,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isEmptyValue(v)) return formatValue(col, v);
         const str = Array.isArray(v) ? v.join(", ") : String(v);
         if (col.includes("email")) return `<a href="${gmailCompose(str)}" target="_blank" rel="noopener" title="Write in Gmail">${esc(str)}</a>`;
-        if (col === site().phoneCol) return `<a href="tel:${esc(str.replace(/[^\d+]/g, ""))}">${esc(formatPhone(str))}</a>`;
+        if (col === site().phoneCol) return `<a href="${esc(telHref(str))}">${esc(formatPhone(str))}</a>`;
         if (col === site().bedCol && bedTier(row)) return `<span class="bed-pill ${bedTier(row)}">${esc(str)}</span>`;
         if (col === site().bedCol && isSoftwareAnswer(str)) return `${esc(str)}<span class="soft-tag">Software</span>`;
         if (col === "submit_time") return formatSubmitTime(str) || esc(str);
@@ -1652,8 +1681,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const email = String(row["your-email"] || "").trim();
         const acts = [];
         if (digits.length >= 8) {
-            acts.push(`<a class="m-act call" href="tel:${esc(phone.replace(/[^\d+]/g, ""))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/></svg>Call</a>`);
-            acts.push(`<a class="m-act wa" href="https://wa.me/${digits.length === 10 ? "91" + digits : digits}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1121 11.5z"/></svg>WhatsApp</a>`);
+            acts.push(`<a class="m-act call" href="${esc(telHref(phone))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/></svg>Call</a>`);
+            acts.push(`<a class="m-act wa" href="https://wa.me/${phoneKey(phone) || digits}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1121 11.5z"/></svg>WhatsApp</a>`);
         }
         if (email) acts.push(`<a class="m-act mail" href="${gmailCompose(email)}" target="_blank" rel="noopener" title="Write in Gmail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>Email</a>`);
         return acts.join("");
@@ -1874,7 +1903,7 @@ document.addEventListener("DOMContentLoaded", () => {
     /* "report_organic_2026-10-20_2026-10-31.csv" - filters slugged before the dates */
     function exportFileName(label, ext, withFilters = true) {
         const slug = !withFilters ? "" : activeExportFilters()
-            .map(p => p.replace(/^(Type|Source|Campaign|Lead|Date|Page|Search):\s*/i, ""))
+            .map(p => p.replace(/^(Type|Source|Campaign|Lead|Date|Page|Search|Country):\s*/i, ""))
             .join("_").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
         const fromVal = document.getElementById("from").value;
         const toVal = document.getElementById("to").value;
@@ -2027,8 +2056,13 @@ document.addEventListener("DOMContentLoaded", () => {
     /* Indian numbers arrive both as "+917907789041" and "+91 9365981730" - show them one way everywhere */
     function formatPhone(value) {
         const str = String(value ?? "").trim();
-        const d = str.replace(/\D/g, "");
-        return d.length === 12 && d.startsWith("91") ? `+91 ${d.slice(2)}` : str;
+        const k = phoneKey(str);
+        return k && k.length === 12 && k.startsWith("91") ? `+91 ${k.slice(2)}` : str;
+    }
+    /* tel: link with the full international number ("+9584550985" would dial Myanmar) */
+    function telHref(value) {
+        const k = phoneKey(value);
+        return "tel:" + (k ? "+" + k : String(value ?? "").replace(/[^\d+]/g, ""));
     }
 
     /* Bed-size field also collects billing-software answers ("Marg") - true for those */

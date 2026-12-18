@@ -247,6 +247,10 @@ body { overflow-x: clip; }
 .intl-split { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .ic-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 20px; white-space: nowrap; color: var(--dup-intl-text); background: var(--surface); border: 1px solid color-mix(in srgb, var(--dup-intl-border) 30%, transparent); }
 .ic-chip b { font-weight: 800; }
+button.ic-chip { font-family: inherit; line-height: inherit; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+button.ic-chip:hover { background: var(--dup-intl-bg); border-color: color-mix(in srgb, var(--dup-intl-border) 55%, transparent); }
+button.ic-chip.active { color: #fff; background: var(--dup-intl-border); border-color: var(--dup-intl-border); }
+button.ic-chip:focus-visible { outline: 2px solid var(--dup-intl-border); outline-offset: 1px; }
 /* Pakistan / Test - deliberately quieter */
 .stat-card.dup-pk92    { --kpi: var(--dup-pk92-border); background: var(--surface-alt); border-style: dashed; box-shadow: none; }
 .stat-card.dup-pk92 .stat-value { font-size: var(--fs-xl); }
