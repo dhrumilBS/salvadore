@@ -68,6 +68,16 @@ document.addEventListener("DOMContentLoaded", () => {
         const bed = Array.isArray(row["bed_size"]) ? row["bed_size"].join(", ") : String(row["bed_size"] ?? "").trim();
         if (bed) row["qualifier"] = `${HR_FORM_ANSWERS[id] || "Beds"}: ${bed}`;
         else if (id === HR_PARTNER_FORM && !isEmptyValue(row["hospitals_count"])) row["qualifier"] = `Hospitals: ${row["hospitals_count"]}`;
+        /* Ad click ids: own fields since Dec 2026, older leads only have them on the landing URL */
+        ["gclid", "fbclid"].forEach(key => {
+            if (!isEmptyValue(row[key])) return;
+            const m = String(row["handl_url_cf7-264"] ?? "").match(new RegExp(`[?&]${key}=([^&#]+)`, "i"));
+            if (!m) return;
+            try { row[key] = decodeURIComponent(m[1]); } catch (e) { row[key] = m[1]; }
+        });
+        /* One "Click ID" column, e.g. "Google: Cj0K…", "Facebook: IwAR…" */
+        const clickIds = [["Google", row["gclid"]], ["Facebook", row["fbclid"]]].filter(([, v]) => !isEmptyValue(v));
+        if (clickIds.length) row["click_id"] = clickIds.map(([k, v]) => `${k}: ${v}`).join(" · ");
         /* Short page path, same value as the Page Name card ("/ppc/hms-google/", "(home)") */
         const page = getPageName(row);
         row["page"] = page === "(unknown)" ? "" : page;
@@ -87,13 +97,13 @@ document.addEventListener("DOMContentLoaded", () => {
                Healthray doesn't post site links from its Facebook page, so a Facebook / Instagram click is an ad */
             isAds: row => hasUtmCampaign(row) || hasPaidUtm(row) || isPpcLanding(row) || hasAdClickId(row),
             normalize: hrNormalize,
-            /* "qualifier" replaces raw "bed_size"; form_id is internal (only read by hrNormalize) */
-            dropCols: ["form_id", "lead_id", "bed_size"],
-            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
+            /* "qualifier" replaces raw "bed_size", "click_id" replaces gclid / fbclid; form_id is internal (only read by hrNormalize) */
+            dropCols: ["form_id", "lead_id", "bed_size", "gclid", "fbclid"],
+            columnOrder: ["your-name", "qualifier", "your-number", "your-email", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time", "click_id"],
             /* Standard view: Page, then Submit Time; phone / email stay in Full, Compact and the popup */
             defaultShow: ["your-name", "qualifier", "your-city", "utm_campaign", "utm_source", "utm_medium", "page", "submit_time"],
             compactCols: ["your-name", "your-email", "your-number", "submit_time"],
-            colLabels: { qualifier: "Size / Type", page: "Page", "your-text": "Message" },
+            colLabels: { qualifier: "Size / Type", page: "Page", "your-text": "Message", click_id: "Click ID" },
             mobileFields: ["your-email", "your-number", "qualifier", "partner_type", "your-college", "your-role", "utm_source", "utm_medium", "utm_campaign", "your-city", "your-country", "submit_time"],
             copyFields: ["Your Name", "Your Number", "Your Email", "Your City", "Your Business", "Your Business Other", "Size / Type", "Speciality", "Your Speciality Other", "Your Lab Type", "Partner Type", "Hospitals Count", "Your College", "Your Role", "Message", "Page Name", "Utm Campaign", "Utm Source", "Utm Medium", "Submit Time", "User Ip"],
             pk92Cols: [["Name", "your-name"], ["Email", "your-email"], ["Phone", "your-number"], ["City", "your-city"], ["Submit Time", "submit_time"]],
@@ -633,12 +643,16 @@ document.addEventListener("DOMContentLoaded", () => {
     const REAL_LEAD_IDS = {
         landing: new Set([26289]),   // "Dr. viral test" (23 Nov 2026) - a real lead, confirmed by the team
     };
-    /* Pakistan / Test = +92 number, @bigscal.com email, or "test" in the name */
+    /* "Test" inside a business name is a real lead: "Tru Test Diagnostic", "… and test tube baby centre".
+       Needs a word before "test" and a lab / centre word after it, so "Test Hospital" and "Ketan test" stay test data */
+    const TEST_BUSINESS_NAME = /[a-z0-9][\s.&-]+test[\s-]+(?:diagnos|path|lab|tube|cent(?:er|re))/i;
+    /* Pakistan / Test = +92 number, @bigscal.com email, or "test" in the name (not in a business name) */
     function isTestLead(row) {
         if (REAL_LEAD_IDS[activeDb]?.has(Number(row["lead_id"]))) return false;
         if (isPk92Number(getPhone(row))) return true;
         if (/@bigscal\.com\s*$/i.test(String(row["your-email"] ?? ""))) return true;
-        return /\btest\b/i.test(String(row["your-name"] ?? ""));
+        const name = String(row["your-name"] ?? "");
+        return /\btest\b/i.test(name) && !TEST_BUSINESS_NAME.test(name);
     }
 
     /* "Outside India" = not +91 / 0091; a filter lens, still counted in analytics */
@@ -1637,7 +1651,7 @@ document.addEventListener("DOMContentLoaded", () => {
     /* Field groups, checked in order ("page-name" → Source, not Contact) */
     const LEAD_GROUPS = [["contact", "Contact"], ["org", "Organisation"], ["source", "Source & Campaign"], ["meta", "Submission"]];
     function fieldGroup(col) {
-        if (/^utm_|url|page|handl|gclid|matchtype|ref$/i.test(col)) return "source";
+        if (/^utm_|url|page|handl|gclid|fbclid|click_id|matchtype|ref$/i.test(col)) return "source";
         if (/business|bed|qualifier|speciality|lab|partner|hospitals|college|role|website|company|use-case|employees|minutes|message|text|lead-type/i.test(col)) return "org";
         if (/name|number|phone|email|city|state|country/i.test(col)) return "contact";
         return "meta";
